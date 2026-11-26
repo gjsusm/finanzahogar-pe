@@ -1,0 +1,2710 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FinanzaHogar PE v2.4 Master | Saldo Inicial + Bóveda de Ahorro</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+    }
+    .alert-pulse {
+      animation: pulseRed 2.3s infinite;
+    }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .wa-btn-glow:hover {
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.45);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #0f172a; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen pb-24 md:pb-12">
+
+  <!-- =================================================================== -->
+  <!-- BARRA SUPERIOR GLOBAL                                               -->
+  <!-- =================================================================== -->
+  <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Marca y Versión -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/40">
+          <i class="fa-solid fa-shield-halved text-white text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-white">FinanzaHogar <span class="text-emerald-400">PE</span></h1>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">v2.4 Master</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Rollover de Saldo Inicial · Bóveda de Ahorro · Desembolsos · Alertas WhatsApp & PWA</p>
+        </div>
+      </div>
+
+      <!-- Controles Globales -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Botón de Alertas Nativas del Dispositivo + Sonido (PWA) -->
+        <button onclick="activarYProbarNotificacionesNativas()" id="btnNativeBell" title="Activar notificaciones nativas y timbre sonoro en este equipo" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition">
+          <i class="fa-solid fa-bell"></i>
+          <span id="nativeBellLabel" class="hidden sm:inline">Alerta Equipo</span>
+        </button>
+
+        <!-- Navegador de Mes -->
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5">
+          <button onclick="shiftMonth(-1)" title="Mes Anterior" class="px-2 py-1 text-slate-400 hover:text-white rounded-lg text-xs transition">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <input type="month" id="currentMonthPicker" value="2026-10" onchange="renderAll()" class="bg-transparent text-xs sm:text-sm font-bold text-white px-1.5 py-1 focus:outline-none cursor-pointer" />
+          <button onclick="shiftMonth(1)" title="Mes Siguiente" class="px-2 py-1 text-slate-400 hover:text-white rounded-lg text-xs transition">
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+
+        <!-- Filtro de Miembro -->
+        <select id="memberFilter" onchange="renderAll()" class="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 focus:outline-none cursor-pointer">
+          <option value="ALL">👨‍👩‍👧 Todos</option>
+          <option value="Esposo">👨 Esposo</option>
+          <option value="Esposa">👩 Esposa</option>
+          <option value="Compartido">🏠 Compartido</option>
+        </select>
+
+        <!-- Botón Sincronización Nube / Google Sheets / Calendar -->
+        <button onclick="openSyncModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold transition">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span id="familyCodeLabel">HOGAR-2026</span>
+        </button>
+
+        <!-- Exportar Excel CSV -->
+        <button onclick="exportCSV()" title="Descargar Reporte Excel (CSV)" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs transition">
+          <i class="fa-solid fa-file-csv text-emerald-400"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =================================================================== -->
+  <!-- CONTENIDO PRINCIPAL                                                 -->
+  <!-- =================================================================== -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+
+    <!-- =================================================================== -->
+    <!-- 1. RADAR ROJO DE VENCIMIENTOS + BOTÓN WHATSAPP EN 1 CLIC            -->
+    <!-- =================================================================== -->
+    <div id="urgentAlertBanner" class="hidden rounded-2xl bg-gradient-to-r from-red-950/95 via-rose-950/90 to-slate-900 border border-red-500/60 p-4 alert-pulse space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-red-500/25 pb-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-red-500/20 border border-red-500/40 flex items-center justify-center shrink-0 mt-0.5">
+            <i class="fa-solid fa-triangle-exclamation text-red-400 text-lg animate-bounce"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-red-600 text-white">Radar Semanal de Vencimientos</span>
+              <h2 id="urgentAlertTitle" class="text-sm sm:text-base font-extrabold text-red-100">Tienes pagos por vencer esta semana</h2>
+            </div>
+            <p id="urgentAlertSubtitle" class="text-xs text-red-300/90 mt-0.5">Envía el resumen con montos en Soles (S/), Dinero Libre y Bóveda al WhatsApp de tu esposa o al tuyo en un clic.</p>
+          </div>
+        </div>
+
+        <!-- Barra de Acción WhatsApp 1-Clic -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="waRecipientSelect" onchange="saveRecipientPreference()" class="bg-slate-900/90 border border-red-400/40 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none cursor-pointer">
+            <option value="wife">👩 Enviar a Esposa</option>
+            <option value="husband">👨 Enviarme a mí (Esposo)</option>
+            <option value="choose">📲 Elegir chat en WhatsApp</option>
+          </select>
+
+          <button onclick="sendUrgentSummaryWhatsApp()" class="wa-btn-glow flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-950/50 transition">
+            <i class="fa-brands fa-whatsapp text-base"></i>
+            <span>Enviar Resumen por WhatsApp</span>
+          </button>
+
+          <button onclick="openWhatsAppConfigModal(true)" title="Configurar teléfonos (+51) o ver vista previa" class="px-2.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-red-400/30 text-red-200 text-xs font-bold transition">
+            <i class="fa-solid fa-gear mr-1"></i> +51 / Vista Previa
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas rápidas de los recibos/cuotas urgentes -->
+      <div id="urgentAlertList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 2. LAS 5 TARJETAS KPI: CAJA · SEPARADO · LIBRE · BÓVEDA · DEUDA     -->
+    <!-- =================================================================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <!-- KPI 1: Dinero en Mano Hoy -->
+      <div class="glass-card rounded-2xl p-3.5 border-l-4 border-l-sky-500">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-sky-400">1. Dinero en Mano Hoy</span>
+          <i class="fa-solid fa-building-columns text-sky-400/80 text-sm"></i>
+        </div>
+        <p id="kpiCashInHand" class="text-xl sm:text-2xl font-extrabold text-white mt-1">S/ 0.00</p>
+        <p id="kpiCashInHandSub" class="text-[10px] text-slate-400 mt-1">Saldo inicial + Ingresos - Pagos ya hechos</p>
+      </div>
+
+      <!-- KPI 2: Separado para Fijos y Bancos -->
+      <div class="glass-card rounded-2xl p-3.5 border-l-4 border-l-amber-500">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">2. Separado (Por Pagar)</span>
+          <i class="fa-solid fa-lock text-amber-400/80 text-sm"></i>
+        </div>
+        <p id="kpiReservedUnpaid" class="text-xl sm:text-2xl font-extrabold text-amber-300 mt-1">S/ 0.00</p>
+        <p id="kpiReservedUnpaidSub" class="text-[10px] text-slate-400 mt-1">Recibos, Colegio y Cuotas pendientes del mes</p>
+      </div>
+
+      <!-- KPI 3: Dinero Libre Real -->
+      <div class="glass-card rounded-2xl p-3.5 border-l-4 border-l-emerald-500 bg-gradient-to-br from-emerald-950/40 to-slate-900">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">3. Dinero Libre Real</span>
+          <i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i>
+        </div>
+        <p id="kpiRealFreeMoney" class="text-xl sm:text-2xl font-extrabold text-emerald-400 mt-1">S/ 0.00</p>
+        <p id="kpiRealFreeMoneySub" class="text-[10px] text-slate-300 mt-1">Sobrante disponible tras separar fijos del mes</p>
+      </div>
+
+      <!-- KPI 4: BÓVEDA DE AHORRO ACUMULADO (DINERO BLINDADO INTOCABLE) -->
+      <div class="glass-card rounded-2xl p-3.5 border-l-4 border-l-cyan-400 bg-gradient-to-br from-cyan-950/40 to-slate-900">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">4. Bóveda de Ahorro</span>
+          <i class="fa-solid fa-vault text-cyan-300 text-sm"></i>
+        </div>
+        <p id="kpiVaultBalance" class="text-xl sm:text-2xl font-extrabold text-cyan-300 mt-1">S/ 0.00</p>
+        <div class="flex items-center justify-between mt-1">
+          <span id="kpiVaultSub" class="text-[10px] text-slate-300 truncate mr-1">Ahorro blindado intocable</span>
+          <button onclick="openVaultModal('deposit')" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/30 shrink-0 transition">
+            + Blindar
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI 5: Semáforo de Deuda y Carga Fija -->
+      <div class="glass-card rounded-2xl p-3.5 border-l-4 border-l-purple-500">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-purple-400">5. Carga Fija & Bancos</span>
+          <span id="kpiDtiBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Saludable</span>
+        </div>
+        <p id="kpiTotalCommitted" class="text-xl sm:text-2xl font-extrabold text-white mt-1">S/ 0.00</p>
+        <p id="kpiDtiSub" class="text-[10px] text-slate-400 mt-1">Deuda bancaria: 0% · Carga fija: 0%</p>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 3. BARRA INTELIGENTE OPCIÓN 3: ROLLOVER + BLINDAJE EN BÓVEDA        -->
+    <!-- =================================================================== -->
+    <section class="glass-card rounded-2xl p-3.5 sm:px-5 border border-cyan-500/30 bg-gradient-to-r from-slate-900 via-cyan-950/25 to-slate-900">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-arrows-rotate text-cyan-300"></i>
+          </div>
+          <div class="text-xs space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-white">Control de Sobrante y Arrastre Mensual:</span>
+              <span id="rolloverBannerPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                🔄 Saldo Inicial arrastrado del mes anterior: S/ 0.00
+              </span>
+              <span id="vaultMonthNetPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                🛡️ Guardado en Bóveda este mes: S/ 0.00
+              </span>
+            </div>
+            <p id="rolloverBannerDesc" class="text-[11px] text-slate-400">
+              El dinero que no gastas en el mes anterior pasa automáticamente como Saldo Inicial disponible. Si no quieres gastarlo por error, pásalo a la Bóveda.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button onclick="openVaultModal('deposit')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-cyan-950/50 transition">
+            <i class="fa-solid fa-shield-heart"></i>
+            <span>🛡️ Blindar Sobrante en Bóveda</span>
+          </button>
+          <button onclick="openVaultModal('withdraw')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs transition">
+            <i class="fa-solid fa-money-bill-transfer text-amber-300"></i>
+            <span>🔓 Retirar de Bóveda a Caja</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- NAVEGACIÓN POR PESTAÑAS                                             -->
+    <!-- =================================================================== -->
+    <nav class="flex overflow-x-auto custom-scroll gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800">
+      <button onclick="switchTab('tab-fixed')" id="btn-tab-fixed" class="tab-btn flex-1 min-w-[155px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 bg-emerald-600 text-white shadow">
+        <i class="fa-solid fa-calendar-check"></i>
+        <span>Compromisos del Mes</span>
+        <span id="badgePendingCount" class="px-1.5 py-0.5 text-[10px] rounded-full bg-black/30 text-white">0</span>
+      </button>
+      <button onclick="switchTab('tab-loans')" id="btn-tab-loans" class="tab-btn flex-1 min-w-[155px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+        <i class="fa-solid fa-building-columns"></i>
+        <span>Préstamos y Desembolsos</span>
+      </button>
+      <button onclick="switchTab('tab-variable')" id="btn-tab-variable" class="tab-btn flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+        <i class="fa-solid fa-bolt"></i>
+        <span>Gastos Varios / Yape</span>
+      </button>
+      <button onclick="switchTab('tab-income')" id="btn-tab-income" class="tab-btn flex-1 min-w-[170px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+        <i class="fa-solid fa-vault"></i>
+        <span>Ingresos, Rollover y Bóveda</span>
+      </button>
+      <button onclick="switchTab('tab-dashboard')" id="btn-tab-dashboard" class="tab-btn flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+        <i class="fa-solid fa-chart-pie"></i>
+        <span>Gráficos y Futuro</span>
+      </button>
+    </nav>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 1: COMPROMISOS FIJOS DEL MES (MOTOR AUTOMÁTICO 4 REGLAS)    -->
+    <!-- =================================================================== -->
+    <section id="tab-fixed" class="tab-content space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- Checklist Automático del Mes -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                <i class="fa-solid fa-list-check text-emerald-400"></i>
+                <span>Pagos Fijos y Cuotas de <span id="labelCurrentMonthName" class="text-emerald-400">Octubre 2026</span></span>
+              </h2>
+              <p class="text-xs text-slate-400">Se generan solos cada mes según tus reglas y préstamos vigentes. Ordenados por día de vencimiento.</p>
+            </div>
+            <!-- Selector Hoy es día (por defecto 24) -->
+            <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 px-2.5 py-1 rounded-xl text-xs">
+              <span class="text-slate-400">Hoy es día:</span>
+              <input type="number" id="currentDayInput" min="1" max="31" value="24" onchange="renderAll()" class="w-12 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center font-bold text-emerald-400 focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Resumen rápido -->
+          <div class="grid grid-cols-3 gap-2 text-center bg-slate-900/70 p-2.5 rounded-xl border border-slate-800/80">
+            <div>
+              <span class="text-[11px] text-slate-400 block">Compromisos del Mes</span>
+              <span id="fixedListTotal" class="text-sm font-extrabold text-white">S/ 0.00</span>
+            </div>
+            <div class="border-x border-slate-800">
+              <span class="text-[11px] text-emerald-400 block">Ya Pagado</span>
+              <span id="fixedListPaid" class="text-sm font-extrabold text-emerald-400">S/ 0.00</span>
+            </div>
+            <div>
+              <span class="text-[11px] text-amber-400 block">Separado (Por Pagar)</span>
+              <span id="fixedListPending" class="text-sm font-extrabold text-amber-300">S/ 0.00</span>
+            </div>
+          </div>
+
+          <div id="monthlyCommitmentsList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Crear Regla Automática (Se configura 1 sola vez) -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4 border border-emerald-500/30">
+            <div>
+              <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Configúralo una sola vez</span>
+              <h3 class="text-base font-extrabold text-white mt-1">Nueva Regla de Gasto Fijo Automático</h3>
+              <p class="text-xs text-slate-400">El sistema lo proyectará solo cada mes y te avisará en rojo antes del día de vencimiento.</p>
+            </div>
+
+            <form id="fixedRuleForm" onsubmit="saveFixedRule(event)" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Concepto / Servicio</label>
+                <input type="text" id="ruleName" required placeholder="Ej. Pensión Colegio, Recibo de Luz, Internet" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Tipo de Regla</label>
+                  <select id="ruleType" onchange="toggleRuleTypeFields()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:border-emerald-500 focus:outline-none">
+                    <option value="exact">1. Fijo Exacto (Todo el año)</option>
+                    <option value="variable_bill">2. Recibo Variable (Luz/Agua)</option>
+                    <option value="seasonal">3. Por Temporada (Colegio)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1" id="ruleAmountLabel">Monto Mensual (S/)</label>
+                  <input type="number" step="0.01" min="0.1" id="ruleAmount" required placeholder="480.00" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Día que Vence (1 al 31)</label>
+                  <input type="number" id="ruleDueDay" min="1" max="31" required value="15" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-amber-300 focus:border-emerald-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Responsable</label>
+                  <select id="ruleOwner" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                    <option value="Compartido">🏠 Compartido</option>
+                    <option value="Esposo">👨 Esposo</option>
+                    <option value="Esposa">👩 Esposa</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Meses activos para Colegio / Temporada -->
+              <div id="seasonalMonthsBox" class="hidden bg-slate-900/90 border border-slate-700 rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-emerald-400">¿En qué meses aplica?</span>
+                  <div class="flex gap-1">
+                    <button type="button" onclick="selectSchoolMonths()" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-500/40">Colegio (Mar-Dic)</button>
+                    <button type="button" onclick="selectAllMonths()" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Todos</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 text-xs">
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="1" class="season-chk accent-emerald-500"> Ene</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="2" class="season-chk accent-emerald-500"> Feb</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="3" checked class="season-chk accent-emerald-500"> Mar</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="4" checked class="season-chk accent-emerald-500"> Abr</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="5" checked class="season-chk accent-emerald-500"> May</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="6" checked class="season-chk accent-emerald-500"> Jun</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="7" checked class="season-chk accent-emerald-500"> Jul</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="8" checked class="season-chk accent-emerald-500"> Ago</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="9" checked class="season-chk accent-emerald-500"> Set</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="10" checked class="season-chk accent-emerald-500"> Oct</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="11" checked class="season-chk accent-emerald-500"> Nov</label>
+                  <label class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded cursor-pointer"><input type="checkbox" value="12" checked class="season-chk accent-emerald-500"> Dic</label>
+                </div>
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-900/40 transition">
+                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Guardar Regla Automática
+              </button>
+            </form>
+
+            <div class="p-3 rounded-xl bg-indigo-950/50 border border-indigo-500/30 text-xs text-indigo-200 flex items-start gap-2">
+              <i class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
+              <span><strong>Regla 4 (Cuotas de Préstamos):</strong> Cada préstamo registrado en la pestaña <strong>Préstamos y Desembolsos</strong> inyecta automáticamente su cuota aquí hasta su mes final.</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 2: PRÉSTAMOS + CONTROL DE DESEMBOLSOS NUEVOS vs ANTIGUOS    -->
+    <!-- =================================================================== -->
+    <section id="tab-loans" class="tab-content hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <div class="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5 space-y-4 border border-indigo-500/30">
+          <div>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">Motor Bancario Dual</span>
+            <h3 class="text-base font-extrabold text-white mt-1">Registrar Préstamo (Antiguo o Nuevo Desembolso)</h3>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            <button type="button" id="btnLoanModeSimple" onclick="setLoanMode('simple')" class="py-2 px-2 rounded-lg text-xs font-bold bg-emerald-600 text-white">
+              1. Modo Cuota Fija
+            </button>
+            <button type="button" id="btnLoanModeBank" onclick="setLoanMode('bank')" class="py-2 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white">
+              2. Calculadora TEA/TEM
+            </button>
+          </div>
+
+          <form id="loanForm" onsubmit="saveLoan(event)" class="space-y-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-300 block mb-1">Banco / Entidad / Motivo del Préstamo</label>
+              <input type="text" id="loanName" required placeholder="Ej. Préstamo BCP / Caja Piura / Compra en cuotas" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none" />
+            </div>
+
+            <!-- Selector clave: ¿Préstamo Antiguo o Desembolso Nuevo? -->
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-amber-500/40 space-y-2">
+              <label class="text-xs font-extrabold text-amber-300 block">
+                <i class="fa-solid fa-hand-holding-dollar mr-1"></i> ¿Qué pasa con el dinero prestado?
+              </label>
+              <select id="loanDisbursementType" onchange="toggleDisbursementFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none">
+                <option value="existing">1. Préstamo Antiguo / Plata ya gastada (Solo controlar cuotas)</option>
+                <option value="new_cash">2. ¡Préstamo Nuevo! Sumar el desembolso a mi saldo disponible</option>
+              </select>
+
+              <div id="newDisbursementFields" class="hidden pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-semibold text-emerald-400 block mb-1">Monto Desembolsado (S/)</label>
+                  <input type="number" step="0.01" id="loanDisbursedCash" placeholder="Ej. 5000.00" class="w-full bg-slate-950 border border-emerald-500/50 rounded-xl px-2.5 py-1.5 text-sm font-extrabold text-emerald-300 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-semibold text-emerald-400 block mb-1">Mes en que te depositan</label>
+                  <input type="month" id="loanDisbursementMonth" value="2026-10" class="w-full bg-slate-950 border border-emerald-500/50 rounded-xl px-2 py-1.5 text-xs font-bold text-white focus:outline-none" />
+                </div>
+                <p class="col-span-2 text-[10px] text-emerald-300/90 leading-relaxed">
+                  ✅ Este monto se sumará automáticamente a tu <strong>Dinero en Mano</strong> y <strong>Dinero Libre</strong> en el mes del desembolso sin distorsionar tu ratio DTI de sueldo, y lo que no gastes se arrastrará al mes siguiente.
+                </p>
+              </div>
+            </div>
+
+            <!-- Plazo en meses + Botones rápidos -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between flex-wrap gap-1">
+                <label class="text-xs font-semibold text-slate-300">Plazo Total (N° de Cuotas)</label>
+                <div class="flex flex-wrap gap-1">
+                  <button type="button" onclick="setQuickInstallments(6)" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">6m</button>
+                  <button type="button" onclick="setQuickInstallments(12)" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold">1 año (12)</button>
+                  <button type="button" onclick="setQuickInstallments(18)" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold">1.5a (18)</button>
+                  <button type="button" onclick="setQuickInstallments(24)" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold">2 años (24)</button>
+                  <button type="button" onclick="setQuickInstallments(36)" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">3a (36)</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-0.5">Total Cuotas</label>
+                  <input type="number" id="loanTotalInstallments" min="1" max="360" required value="18" oninput="previewBankQuota()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm font-extrabold text-white focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-0.5">Mes 1ra Cuota</label>
+                  <input type="month" id="loanStartMonth" required value="2026-11" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2 py-2 text-xs font-bold text-white focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-0.5">Día Vence Cuota</label>
+                  <input type="number" id="loanDueDay" min="1" max="31" required value="25" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm font-bold text-amber-300 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Campos Modo 1: Cuota Fija -->
+            <div id="loanSimpleFields" class="space-y-2 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+              <label class="text-xs font-semibold text-emerald-400 block">Monto Fijo de la Cuota Mensual (S/)</label>
+              <input type="number" step="0.01" id="loanSimpleQuota" placeholder="Ej. 380.00" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+            </div>
+
+            <!-- Campos Modo 2: Calculadora TEA -->
+            <div id="loanBankFields" class="hidden space-y-3 bg-slate-900/60 p-3 rounded-xl border border-indigo-500/30">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-xs font-semibold text-indigo-300 block mb-1">Capital Financiado (S/)</label>
+                  <input type="number" step="0.01" id="loanPrincipal" placeholder="6000" oninput="previewBankQuota()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-white focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-indigo-300 block mb-1">Tasa Anual TEA (%)</label>
+                  <input type="number" step="0.01" id="loanTea" placeholder="22.5" oninput="previewBankQuota()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-white focus:outline-none" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 items-center">
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Seguro/Portes Mes (S/)</label>
+                  <input type="number" step="0.01" id="loanInsurance" value="15" oninput="previewBankQuota()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-white focus:outline-none" />
+                </div>
+                <div class="bg-indigo-950/60 border border-indigo-500/30 rounded-xl p-2 text-center">
+                  <span class="text-[10px] text-indigo-300 block">Cuota Fija Calculada</span>
+                  <span id="bankQuotaPreview" class="text-sm font-extrabold text-white">S/ 0.00</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs font-semibold text-slate-300 block mb-1">Titular / Responsable</label>
+              <select id="loanOwner" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
+                <option value="Compartido">🏠 Compartido</option>
+                <option value="Esposo">👨 Esposo</option>
+                <option value="Esposa">👩 Esposa</option>
+              </select>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg transition">
+              <i class="fa-solid fa-plus mr-1"></i> Guardar Préstamo y Programar Cuotas
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Estrategia Avalancha vs Bola de Nieve -->
+          <div class="glass-card rounded-2xl p-4 border border-indigo-500/30 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+              <span class="text-[10px] font-bold uppercase text-amber-400 block"><i class="fa-solid fa-fire-flame-curved mr-1"></i> Método Avalancha (Menor Interés)</span>
+              <p id="advisorAvalancheText" class="text-slate-200 font-semibold mt-1">Analizando tus préstamos activos...</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+              <span class="text-[10px] font-bold uppercase text-emerald-400 block"><i class="fa-solid fa-snowflake mr-1"></i> Método Bola de Nieve (Liquidez Rápida)</span>
+              <p id="advisorSnowballText" class="text-slate-200 font-semibold mt-1">Analizando tus préstamos activos...</p>
+            </div>
+          </div>
+
+          <div id="loansContainer" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 3: GASTOS VARIOS / YAPE / PLIN DEL DÍA A DÍA                 -->
+    <!-- =================================================================== -->
+    <section id="tab-variable" class="tab-content hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <h3 class="text-base font-extrabold text-white">Registrar Gasto del Día (Yape / Plin / Efectivo)</h3>
+          <form onsubmit="saveVariableExpense(event)" class="space-y-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-300 block mb-1">¿En qué se gastó?</label>
+              <input type="text" id="varName" required placeholder="Ej. Mercado, Pollo a la brasa, Farmacia" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Monto (S/)</label>
+                <input type="number" step="0.01" min="0.1" id="varAmount" required placeholder="45.00" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Medio de Pago</label>
+                <select id="varMethod" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
+                  <option value="Yape">💜 Yape</option>
+                  <option value="Plin">🩵 Plin</option>
+                  <option value="Efectivo">💵 Efectivo</option>
+                  <option value="Transferencia / Débito">🏦 Transferencia / Débito</option>
+                  <option value="Fondo de Préstamo">💰 Dinero del Préstamo</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Categoría</label>
+                <select id="varCategory" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
+                  <option value="Alimentación / Bodega">🛒 Alimentación / Bodega</option>
+                  <option value="Salidas / Comida fuera">🍔 Salidas / Comida fuera</option>
+                  <option value="Inversión / Compra Grande">🏗️ Inversión / Compra Grande</option>
+                  <option value="Transporte / Gasolina">🚕 Transporte / Gasolina</option>
+                  <option value="Hijos / Familia">👧 Hijos / Familia</option>
+                  <option value="Salud / Imprevistos">💊 Salud / Imprevistos</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">¿Quién pagó?</label>
+                <select id="varOwner" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
+                  <option value="Esposo">👨 Esposo</option>
+                  <option value="Esposa">👩 Esposa</option>
+                  <option value="Compartido">🏠 Compartido</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm shadow-lg transition">
+              <i class="fa-solid fa-bolt mr-1"></i> Registrar Gasto Vario (S/)
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-white">Gastos Varios del Mes Seleccionado</h3>
+              <p class="text-xs text-slate-400">Se descuentan directamente de tu Dinero en Mano y de tu Dinero Libre.</p>
+            </div>
+            <span id="varTotalBadge" class="text-base font-extrabold text-rose-400">S/ 0.00</span>
+          </div>
+          <div id="variableExpensesList" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 4: INGRESOS, ARRASTRE DE SALDO INICIAL Y BÓVEDA DE AHORRO   -->
+    <!-- =================================================================== -->
+    <section id="tab-income" class="tab-content hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- Columna Izquierda: Agregar Ingreso + Resumen Bóveda por Metas -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+            <h3 class="text-base font-extrabold text-white">Agregar Ingreso (Sueldo Fijo o Extra)</h3>
+            <form onsubmit="saveIncome(event)" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Concepto de Ingreso</label>
+                <input type="text" id="incName" required placeholder="Ej. Sueldo Mensual Esposo / Gratificación" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Monto Neto (S/)</label>
+                  <input type="number" step="0.01" min="1" id="incAmount" required placeholder="3800.00" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-emerald-400 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-300 block mb-1">Frecuencia</label>
+                  <select id="incRecurring" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none">
+                    <option value="monthly">Fijo todos los meses</option>
+                    <option value="once">Solo en este mes</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-300 block mb-1">Miembro</label>
+                <select id="incOwner" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
+                  <option value="Esposo">👨 Esposo</option>
+                  <option value="Esposa">👩 Esposa</option>
+                  <option value="Compartido">🏠 Compartido</option>
+                </select>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg transition">
+                <i class="fa-solid fa-plus mr-1"></i> Guardar Ingreso (S/)
+              </button>
+            </form>
+          </div>
+
+          <!-- Panel de la Bóveda de Ahorro Acumulado por Metas -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3 border border-cyan-500/40 bg-gradient-to-b from-cyan-950/30 to-slate-900">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-vault text-cyan-300 text-lg"></i>
+                <h3 class="text-base font-extrabold text-white">Bóveda de Ahorro Familiar</h3>
+              </div>
+              <span id="vaultTabTotalBadge" class="text-lg font-extrabold text-cyan-300">S/ 0.00</span>
+            </div>
+            <p class="text-xs text-slate-300">
+              Todo lo que guardas aquí se resta de tu "Dinero Libre" mensual para que no lo gasten por error, quedando acumulado por metas familiares.
+            </p>
+            <div id="vaultGoalsBreakdown" class="space-y-1.5 pt-1"></div>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button onclick="openVaultModal('deposit')" class="py-2 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs transition">
+                🛡️ + Blindar Sobrante
+              </button>
+              <button onclick="openVaultModal('withdraw')" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs transition">
+                🔓 - Retirar a Caja
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Liquidez del Mes (Saldo Inicial + Sueldos + Desembolsos) + Historial de Bóveda -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-extrabold text-white">Liquidez Disponible del Mes (Sueldos + Rollover + Desembolsos)</h3>
+                <p class="text-xs text-slate-400">Así se compone el dinero disponible en tus cuentas en el mes seleccionado.</p>
+              </div>
+              <span id="incTotalBadge" class="text-base font-extrabold text-emerald-400">S/ 0.00</span>
+            </div>
+            <div id="incomesList" class="space-y-2"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm font-extrabold text-cyan-300 flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left"></i>
+              <span>Historial de Movimientos de la Bóveda de Ahorro</span>
+            </h3>
+            <div id="vaultHistoryList" class="space-y-2"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 5: GRÁFICOS Y PROYECCIÓN DE COMPROMISOS FUTUROS              -->
+    <!-- =================================================================== -->
+    <section id="tab-dashboard" class="tab-content hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-extrabold text-white mb-1">Distribución de tu Liquidez este Mes (S/)</h3>
+          <p class="text-xs text-slate-400 mb-4">Pagos realizados vs. Separado por pagar vs. Gastos varios vs. Bóveda vs. Dinero Libre.</p>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="chartMonthDistribution"></canvas>
+          </div>
+        </div>
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-extrabold text-white mb-1">Proyección Automática de los Próximos 6 Meses</h3>
+          <p class="text-xs text-slate-400 mb-4">Observa cómo bajan tus obligaciones en Enero/Febrero (sin colegio) o al terminar préstamos.</p>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="chartSixMonthsProjection"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: BÓVEDA DE AHORRO (BLINDAR SOBRANTE O RETIRAR A CAJA DEL MES) -->
+  <!-- ===================================================================== -->
+  <div id="vaultModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-md w-full p-5 space-y-4 border border-cyan-500/50 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-vault text-cyan-300 text-lg"></i>
+          <h3 id="vaultModalTitle" class="text-base font-extrabold text-white">Blindar Sobrante en Bóveda</h3>
+        </div>
+        <button onclick="closeVaultModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Selector de operación dentro del modal -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button type="button" id="btnVaultModeDeposit" onclick="setVaultModalMode('deposit')" class="py-2 px-2 rounded-lg text-xs font-extrabold bg-cyan-500 text-slate-950">
+          🛡️ Guardar en Bóveda
+        </button>
+        <button type="button" id="btnVaultModeWithdraw" onclick="setVaultModalMode('withdraw')" class="py-2 px-2 rounded-lg text-xs font-extrabold text-slate-400 hover:text-white">
+          🔓 Retirar a Caja del Mes
+        </button>
+      </div>
+
+      <!-- Información de saldos actuales para decidir -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-900/90 p-3 rounded-xl border border-slate-800 text-xs">
+        <div>
+          <span class="text-slate-400 block text-[10px]">Dinero Libre del Mes</span>
+          <span id="vaultModalFreeMoney" class="font-extrabold text-emerald-400 text-sm">S/ 0.00</span>
+        </div>
+        <div class="border-l border-slate-800 pl-3">
+          <span class="text-slate-400 block text-[10px]">Saldo Actual en Bóveda</span>
+          <span id="vaultModalCurrentVault" class="font-extrabold text-cyan-300 text-sm">S/ 0.00</span>
+        </div>
+      </div>
+
+      <!-- Botones rápidos para elegir cuánto del sobrante blindar -->
+      <div id="vaultQuickButtonsBox" class="space-y-1.5">
+        <span class="text-[11px] font-bold text-cyan-300 block">Atajos rápidos sobre tu sobrante disponible:</span>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="fillVaultQuickAmount('all_free')" class="py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold">
+            100% del Libre
+          </button>
+          <button type="button" onclick="fillVaultQuickAmount('half_free')" class="py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold">
+            50% del Libre
+          </button>
+          <button type="button" onclick="fillVaultQuickAmount('prev_rollover')" class="py-1.5 px-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/30 text-sky-200 text-[11px] font-bold">
+            Solo Saldo Inicial
+          </button>
+        </div>
+      </div>
+
+      <form onsubmit="saveVaultTransaction(event)" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">Monto (S/)</label>
+            <input type="number" step="0.01" min="0.1" id="vaultAmountInput" required placeholder="500.00" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-extrabold text-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">Fondo / Destino</label>
+            <select id="vaultGoalSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none">
+              <option value="Fondo de Emergencia">🚑 Fondo de Emergencia</option>
+              <option value="Ahorro Sueldo Sobrante">🏦 Ahorro Sueldo Sobrante</option>
+              <option value="Vacaciones / Familia">🏖️ Vacaciones / Familia</option>
+              <option value="Inversión / Inicial">🏠 Inversión / Inicial</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">Nota / Concepto</label>
+            <input type="text" id="vaultNoteInput" required placeholder="Ej. Sobrante de Octubre" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">Responsable</label>
+            <select id="vaultOwnerSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none">
+              <option value="Compartido">🏠 Compartido</option>
+              <option value="Esposo">👨 Esposo</option>
+              <option value="Esposa">👩 Esposa</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" id="vaultSubmitBtn" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg transition">
+          Confirmar y Blindar en Bóveda
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CONFIRMAR MONTO REAL DE RECIBO VARIABLE (LUZ / AGUA)         -->
+  <!-- ===================================================================== -->
+  <div id="variableBillModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-md w-full p-5 space-y-4 border border-amber-500/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-file-invoice-dollar text-amber-400 text-lg"></i>
+          <h3 id="varBillModalTitle" class="text-base font-extrabold text-white">Confirmar Recibo del Mes</h3>
+        </div>
+        <button onclick="closeVariableBillModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-300">
+        Este es un gasto de <strong>Recibo Variable</strong>. Tenías separado un presupuesto estimado de <strong id="varBillEstimatedLabel" class="text-amber-300">S/ 0.00</strong>.
+      </p>
+
+      <div>
+        <label class="text-xs font-bold text-slate-300 block mb-1">¿Cuánto vino EXACTAMENTE en el recibo de este mes (S/)?</label>
+        <input type="number" step="0.01" min="0.1" id="varBillActualInput" class="w-full bg-slate-950 border border-amber-500/50 rounded-xl px-3.5 py-2.5 text-base font-extrabold text-emerald-400 focus:outline-none" />
+        <p class="text-[11px] text-slate-400 mt-1">Tu Dinero en Mano Hoy se ajustará al centavo con este monto real, y el próximo mes volverá a separar tu promedio estimado.</p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeVariableBillModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancelar</button>
+        <button onclick="confirmVariableBillPayment()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg">
+          <i class="fa-solid fa-check mr-1"></i> Confirmar Pago en S/
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: CRONOGRAMA DE PRÉSTAMO (AMORTIZACIÓN FRANCESA)               -->
+  <!-- ===================================================================== -->
+  <div id="scheduleModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col border border-slate-700 overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 id="scheduleModalTitle" class="text-base font-extrabold text-white">Cronograma de Pagos</h3>
+          <p id="scheduleModalSub" class="text-xs text-slate-400"></p>
+        </div>
+        <button onclick="closeScheduleModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 overflow-y-auto custom-scroll">
+        <table class="w-full text-left text-xs">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="pb-2"># Cuota</th>
+              <th class="pb-2">Mes / Vence</th>
+              <th class="pb-2">Capital</th>
+              <th class="pb-2">Interés</th>
+              <th class="pb-2">Seguro</th>
+              <th class="pb-2">Cuota Fija</th>
+              <th class="pb-2">Saldo Vivo</th>
+              <th class="pb-2">Estado</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: CONFIGURACIÓN DE WHATSAPP (+51) Y VISTA PREVIA               -->
+  <!-- ===================================================================== -->
+  <div id="waConfigModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-lg w-full p-5 space-y-4 border border-emerald-500/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-brands fa-whatsapp text-emerald-400 text-xl"></i>
+          <h3 class="text-base font-extrabold text-white">Configuración de Alertas WhatsApp (+51)</h3>
+        </div>
+        <button onclick="closeWhatsAppConfigModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="font-bold text-slate-300 block mb-1">👩 Celular de Esposa (Perú +51)</label>
+          <input type="tel" id="waWifePhoneInput" placeholder="987654321" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-300 block mb-1">👨 Tu Celular - Esposo (Perú +51)</label>
+          <input type="tel" id="waHusbandPhoneInput" placeholder="912345678" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-emerald-400">Vista previa del mensaje que se enviará:</label>
+          <button onclick="copyWhatsAppPreview()" class="text-[11px] font-bold text-sky-400 hover:underline">
+            <i class="fa-regular fa-copy mr-1"></i> Copiar texto
+          </button>
+        </div>
+        <textarea id="waPreviewTextarea" rows="7" readonly class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 font-mono custom-scroll focus:outline-none"></textarea>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="copyWhatsAppPreview()" class="py-2 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">
+          <i class="fa-regular fa-copy mr-1"></i> Copiar
+        </button>
+        <button onclick="saveWhatsAppPhones()" class="py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs">
+          Guardar Teléfonos y Sincronizar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: SINCRONIZACIÓN NUBE (GOOGLE SHEETS + ALARMAS GOOGLE CALENDAR)-->
+  <!-- ===================================================================== -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card rounded-2xl max-w-lg w-full p-5 space-y-4 border border-indigo-500/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-cloud text-indigo-400 text-lg"></i>
+          <h3 class="text-base font-extrabold text-white">Sincronización 3 Equipos + Alarmas Nativas</h3>
+        </div>
+        <button onclick="closeSyncModal()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-bold text-slate-300 block mb-1">1. Código Familiar Único (El mismo en la Laptop y los 2 Celulares)</label>
+          <input type="text" id="syncFamilyCodeInput" value="HOGAR-2026" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-extrabold text-emerald-400 uppercase focus:outline-none" />
+        </div>
+
+        <div>
+          <label class="font-bold text-slate-300 block mb-1">2. URL Web App de tu Google Apps Script (Termina en /exec)</label>
+          <input type="url" id="syncWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">📧 Correo Google Esposo (Alarmas)</label>
+            <input type="email" id="syncHusbandEmailInput" placeholder="tucorreo@gmail.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-300 block mb-1">📧 Correo Google Esposa (Alarmas)</label>
+            <input type="email" id="syncWifeEmailInput" placeholder="esposa@gmail.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none" />
+          </div>
+        </div>
+
+        <div id="syncFeedbackBox" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300">
+          Estado: Guardado local instantáneo activo. Pega tu URL de Google Sheets para sincronizar los 3 dispositivos y las alarmas del celular.
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="pullFromCloud(true)" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold">
+            <i class="fa-solid fa-cloud-arrow-down mr-1 text-sky-400"></i> Descargar de Nube
+          </button>
+          <button onclick="saveSyncSettingsAndPush()" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
+            <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Guardar y Subir Ahora
+          </button>
+        </div>
+
+        <!-- Respaldo Portátil JSON -->
+        <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+          <button onclick="exportJSONBackup()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold">
+            <i class="fa-solid fa-download mr-1 text-indigo-400"></i> Descargar Copia JSON
+          </button>
+          <label class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold cursor-pointer">
+            <i class="fa-solid fa-upload mr-1 text-emerald-400"></i> Restaurar JSON
+            <input type="file" accept=".json" onchange="importJSONBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES TOAST (SIN ALERT/CONFIRM/PROMPT) -->
+  <div id="toastContainer" class="fixed bottom-5 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MOTOR JAVASCRIPT FINANZAHOGAR PE v2.4 MASTER                          -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'FINANZAHOGAR_PE_V24_STATE';
+    const MONTH_NAMES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Setiembre','Octubre','Noviembre','Diciembre'];
+    const BASE_START_YM = '2026-10';
+
+    let currentLoanMode = 'simple';
+    let currentVaultModalMode = 'deposit';
+    let pendingVariableBillKey = null;
+    let lastComputedFreeMoney = 0;
+    let lastComputedRolloverIn = 0;
+    let chartDist = null;
+    let chartProj = null;
+
+    const defaultState = {
+      familyCode: 'HOGAR-2026',
+      scriptUrl: '',
+      baseStartMonth: '2026-10',
+      whatsappConfig: {
+        wifePhone: '',
+        husbandPhone: '',
+        preferredRecipient: 'wife'
+      },
+      alertEmails: {
+        husband: '',
+        wife: ''
+      },
+      incomes: [
+        { id: 'inc-1', name: 'Sueldo Mensual Esposo', amount: 3800, recurring: 'monthly', month: '2026-10', owner: 'Esposo' },
+        { id: 'inc-2', name: 'Ingresos Mensuales Esposa', amount: 2400, recurring: 'monthly', month: '2026-10', owner: 'Esposa' }
+      ],
+      fixedRules: [
+        { id: 'rule-1', name: 'Pensión Colegio (10 meses)', type: 'seasonal', amount: 480, dueDay: 28, activeMonths: [3,4,5,6,7,8,9,10,11,12], owner: 'Compartido' },
+        { id: 'rule-2', name: 'Recibo de Luz Eléctrica', type: 'variable_bill', amount: 145, dueDay: 25, activeMonths: [1,2,3,4,5,6,7,8,9,10,11,12], owner: 'Compartido' },
+        { id: 'rule-3', name: 'Servicio de Agua Potable', type: 'variable_bill', amount: 65, dueDay: 27, activeMonths: [1,2,3,4,5,6,7,8,9,10,11,12], owner: 'Compartido' },
+        { id: 'rule-4', name: 'Internet Fibra Óptica Hogar', type: 'exact', amount: 99, dueDay: 18, activeMonths: [1,2,3,4,5,6,7,8,9,10,11,12], owner: 'Esposo' }
+      ],
+      loans: [
+        {
+          id: 'loan-1',
+          name: 'Préstamo Personal BCP (Deuda Anterior)',
+          mode: 'bank',
+          disbursementType: 'existing',
+          disbursedCash: 0,
+          disbursementMonth: '2026-06',
+          principal: 12000,
+          tea: 22.5,
+          insurance: 18,
+          totalInstallments: 18,
+          startMonth: '2026-06',
+          dueDay: 26,
+          monthlyPayment: 794.52,
+          owner: 'Esposo'
+        },
+        {
+          id: 'loan-2',
+          name: 'Compra Electrodoméstico Cuotas',
+          mode: 'simple',
+          disbursementType: 'existing',
+          disbursedCash: 0,
+          disbursementMonth: '2026-07',
+          principal: 2400,
+          tea: 0,
+          insurance: 0,
+          totalInstallments: 8,
+          startMonth: '2026-07',
+          dueDay: 15,
+          monthlyPayment: 300.00,
+          owner: 'Esposa'
+        }
+      ],
+      monthlyExecution: {
+        '2026-10__rule-4': { paid: true, actualAmount: 99.00 },
+        '2026-10__loan-2': { paid: true, actualAmount: 300.00 }
+      },
+      variableExpenses: [
+        { id: 'var-1', month: '2026-10', name: 'Compras Mercado Familiar', amount: 260, method: 'Yape', category: 'Alimentación / Bodega', owner: 'Compartido' },
+        { id: 'var-2', month: '2026-10', name: 'Cena Familiar Fin de Semana', amount: 95, method: 'Plin', category: 'Salidas / Comida fuera', owner: 'Esposo' }
+      ],
+      vaultTransactions: [
+        {
+          id: 'vault-seed-1',
+          month: '2026-09',
+          type: 'initial_seed',
+          amount: 1200.00,
+          goal: 'Fondo de Emergencia',
+          note: 'Ahorro familiar base acumulado',
+          owner: 'Compartido'
+        }
+      ]
+    };
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('FINANZAHOGAR_PE_V23_STATE') || localStorage.getItem('FINANZAHOGAR_PE_V2_1_STATE');
+        if (!raw) return JSON.parse(JSON.stringify(defaultState));
+        const parsed = JSON.parse(raw);
+        const merged = Object.assign(JSON.parse(JSON.stringify(defaultState)), parsed);
+        if (!Array.isArray(merged.vaultTransactions)) {
+          merged.vaultTransactions = JSON.parse(JSON.stringify(defaultState.vaultTransactions));
+        }
+        if (!merged.whatsappConfig) {
+          merged.whatsappConfig = { wifePhone: '', husbandPhone: '', preferredRecipient: 'wife' };
+        }
+        return merged;
+      } catch (e) {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+
+    function saveState(triggerCloud = true) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (triggerCloud && state.scriptUrl) {
+        pushToCloudSilent();
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-slate-900 border-emerald-500 text-white',
+        warning: 'bg-slate-900 border-amber-500 text-amber-200',
+        info: 'bg-slate-900 border-cyan-400 text-cyan-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border-l-4 shadow-2xl text-xs font-bold flex items-center gap-2 transition-all duration-300 ${styles[type] || styles.success}`;
+      toast.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function formatPEN(val) {
+      const n = Number(val) || 0;
+      const sign = n < 0 ? '-' : '';
+      return sign + 'S/ ' + Math.abs(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function diffMonths(startYM, targetYM) {
+      const [sy, sm] = startYM.split('-').map(Number);
+      const [ty, tm] = targetYM.split('-').map(Number);
+      return (ty - sy) * 12 + (tm - sm);
+    }
+
+    function addMonthsToYM(startYM, offset) {
+      const [y, m] = startYM.split('-').map(Number);
+      const d = new Date(y, m - 1 + offset, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function shiftMonth(delta) {
+      const picker = document.getElementById('currentMonthPicker');
+      picker.value = addMonthsToYM(picker.value || '2026-10', delta);
+      renderAll();
+    }
+
+    function formatYMReadable(ym) {
+      if (!ym) return '-';
+      const [y, m] = ym.split('-').map(Number);
+      return `${MONTH_NAMES[m - 1]} ${y}`;
+    }
+
+    function calcFrenchQuota(principal, teaPercent, insurance, n) {
+      const P = Number(principal) || 0;
+      const tea = (Number(teaPercent) || 0) / 100;
+      const seg = Number(insurance) || 0;
+      const cuotas = Number(n) || 1;
+      if (P <= 0) return 0;
+      if (tea <= 0) return (P / cuotas) + seg;
+      const tem = Math.pow(1 + tea, 1 / 12) - 1;
+      const baseQuota = P * (tem * Math.pow(1 + tem, cuotas)) / (Math.pow(1 + tem, cuotas) - 1);
+      return baseQuota + seg;
+    }
+
+    function getLoanDisbursementsForMonth(ym, memberFilter = 'ALL') {
+      return (state.loans || []).filter(l => {
+        const isNewCash = l.disbursementType === 'new_cash' && Number(l.disbursedCash) > 0;
+        const matchMonth = l.disbursementMonth === ym;
+        const matchMember = memberFilter === 'ALL' || l.owner === memberFilter;
+        return isNewCash && matchMonth && matchMember;
+      });
+    }
+
+    function getCommitmentsForMonth(ym, memberFilter = 'ALL') {
+      const [, monthNum] = ym.split('-').map(Number);
+      const items = [];
+
+      state.fixedRules.forEach(rule => {
+        if (memberFilter !== 'ALL' && rule.owner !== memberFilter) return;
+        const activeMonths = rule.activeMonths || [1,2,3,4,5,6,7,8,9,10,11,12];
+        if (!activeMonths.includes(monthNum)) return;
+
+        const execKey = `${ym}__${rule.id}`;
+        const exec = state.monthlyExecution[execKey] || { paid: false, actualAmount: rule.amount };
+        const finalAmount = exec.paid ? Number(exec.actualAmount) : Number(rule.amount);
+
+        items.push({
+          execKey,
+          refId: rule.id,
+          source: 'rule',
+          ruleType: rule.type,
+          name: rule.name,
+          dueDay: Number(rule.dueDay) || 15,
+          budgetAmount: Number(rule.amount),
+          amount: finalAmount,
+          paid: Boolean(exec.paid),
+          owner: rule.owner,
+          badgeText: rule.type === 'seasonal'
+            ? `Temporada (${activeMonths.length} meses/año)`
+            : (rule.type === 'variable_bill' ? 'Recibo Variable (Luz/Agua)' : 'Fijo Automático Mensual')
+        });
+      });
+
+      state.loans.forEach(loan => {
+        if (memberFilter !== 'ALL' && loan.owner !== memberFilter) return;
+        const installmentIndex = diffMonths(loan.startMonth, ym);
+        if (installmentIndex >= 0 && installmentIndex < loan.totalInstallments) {
+          const installmentNumber = installmentIndex + 1;
+          const execKey = `${ym}__${loan.id}`;
+          const exec = state.monthlyExecution[execKey] || { paid: false, actualAmount: loan.monthlyPayment };
+
+          items.push({
+            execKey,
+            refId: loan.id,
+            source: 'loan',
+            ruleType: 'loan',
+            name: loan.name,
+            installmentNumber,
+            totalInstallments: loan.totalInstallments,
+            dueDay: Number(loan.dueDay) || 15,
+            budgetAmount: Number(loan.monthlyPayment),
+            amount: Number(loan.monthlyPayment),
+            paid: Boolean(exec.paid),
+            owner: loan.owner,
+            badgeText: `Préstamo · Cuota ${installmentNumber} de ${loan.totalInstallments}`
+          });
+        }
+      });
+
+      items.sort((a, b) => a.dueDay - b.dueDay);
+      return items;
+    }
+
+    // =====================================================================
+    // MOTOR OPCIÓN 3: CÁLCULO DE ARRASTRE DE SALDO INICIAL + BÓVEDA
+    // =====================================================================
+    function computeSingleMonthStandaloneNet(ym, memberFilter = 'ALL') {
+      const salaries = state.incomes
+        .filter(i => (i.recurring === 'monthly' || i.month === ym) && (memberFilter === 'ALL' || i.owner === memberFilter))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const disbursements = getLoanDisbursementsForMonth(ym, memberFilter)
+        .reduce((a, b) => a + Number(b.disbursedCash), 0);
+
+      const commitments = getCommitmentsForMonth(ym, memberFilter)
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const vars = state.variableExpenses
+        .filter(v => v.month === ym && (memberFilter === 'ALL' || v.owner === memberFilter))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const vaultSavedInMonth = (state.vaultTransactions || [])
+        .filter(t => t.month === ym && t.type === 'deposit' && (memberFilter === 'ALL' || t.owner === memberFilter))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const vaultWithdrawnInMonth = (state.vaultTransactions || [])
+        .filter(t => t.month === ym && t.type === 'withdraw' && (memberFilter === 'ALL' || t.owner === memberFilter))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      return (salaries + disbursements + vaultWithdrawnInMonth) - (commitments + vars + vaultSavedInMonth);
+    }
+
+    // Regla anti-ilusión: Solo arrastra meses pasados/actuales o que ya registraron actividad real
+    function isMonthActiveForRollover(ym) {
+      const baseStart = state.baseStartMonth || BASE_START_YM;
+      if (ym === baseStart) return true;
+      const now = new Date();
+      const realCurrentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      if (ym <= realCurrentYM) return true;
+
+      const hasVar = state.variableExpenses.some(v => v.month === ym);
+      const hasVault = (state.vaultTransactions || []).some(t => t.month === ym);
+      const hasExec = Object.keys(state.monthlyExecution || {}).some(k => k.startsWith(ym + '__'));
+      return hasVar || hasVault || hasExec;
+    }
+
+    function getRolloverIntoMonth(targetYM, memberFilter = 'ALL') {
+      const baseStart = state.baseStartMonth || BASE_START_YM;
+      const steps = diffMonths(baseStart, targetYM);
+      if (steps <= 0) return 0;
+
+      let carry = 0;
+      for (let i = 0; i < steps; i++) {
+        const mYM = addMonthsToYM(baseStart, i);
+        if (isMonthActiveForRollover(mYM)) {
+          carry += computeSingleMonthStandaloneNet(mYM, memberFilter);
+        }
+      }
+      return carry;
+    }
+
+    function getVaultTotalBalance(upToYM = null, memberFilter = 'ALL') {
+      return (state.vaultTransactions || []).reduce((acc, t) => {
+        if (memberFilter !== 'ALL' && t.owner !== memberFilter) return acc;
+        if (upToYM && t.month > upToYM && t.type !== 'initial_seed') return acc;
+        if (t.type === 'deposit' || t.type === 'initial_seed') return acc + Number(t.amount);
+        if (t.type === 'withdraw') return acc - Number(t.amount);
+        return acc;
+      }, 0);
+    }
+
+    function getDueUrgency(item, currentDay) {
+      if (item.paid) {
+        return { status: 'paid', label: `Pagado (Día ${item.dueDay})`, colorClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', isUrgent: false };
+      }
+      const diff = item.dueDay - currentDay;
+      if (diff < 0) {
+        return { status: 'overdue', label: `¡Vencido hace ${Math.abs(diff)} d! (Día ${item.dueDay})`, colorClass: 'bg-red-600 text-white border-red-400 font-extrabold', isUrgent: true };
+      }
+      if (diff === 0) {
+        return { status: 'today', label: `¡VENCE HOY DÍA ${item.dueDay}!`, colorClass: 'bg-red-600 text-white border-red-300 font-extrabold', isUrgent: true };
+      }
+      if (diff <= 7) {
+        return { status: 'week', label: `¡Vence en ${diff} días! (Día ${item.dueDay})`, colorClass: 'bg-red-500/25 text-red-200 border-red-500/60 font-bold', isUrgent: true };
+      }
+      return { status: 'upcoming', label: `Vence el día ${item.dueDay} (en ${diff} d)`, colorClass: 'bg-slate-800 text-slate-300 border-slate-700', isUrgent: false };
+    }
+
+    // =====================================================================
+    // RENDERIZADO GENERAL DE LA APLICACIÓN
+    // =====================================================================
+    function renderAll() {
+      const ym = document.getElementById('currentMonthPicker').value || '2026-10';
+      const member = document.getElementById('memberFilter').value || 'ALL';
+      const currentDay = Number(document.getElementById('currentDayInput').value) || 24;
+
+      document.getElementById('labelCurrentMonthName').textContent = formatYMReadable(ym);
+      document.getElementById('familyCodeLabel').textContent = state.familyCode || 'HOGAR-2026';
+
+      const waSelect = document.getElementById('waRecipientSelect');
+      if (waSelect && state.whatsappConfig?.preferredRecipient) {
+        waSelect.value = state.whatsappConfig.preferredRecipient;
+      }
+
+      // 1. Saldo Inicial arrastrado del mes anterior (Rollover)
+      const rolloverIn = getRolloverIntoMonth(ym, member);
+      lastComputedRolloverIn = rolloverIn;
+
+      // 2. Ingresos Operativos (Sueldos y Extras)
+      const monthIncomes = state.incomes.filter(i => {
+        const matchMonth = i.recurring === 'monthly' || i.month === ym;
+        const matchMember = member === 'ALL' || i.owner === member;
+        return matchMonth && matchMember;
+      });
+      const totalSalaryIncome = monthIncomes.reduce((acc, i) => acc + Number(i.amount), 0);
+
+      // 3. Desembolsos de Préstamos Nuevos recibidos en este mes
+      const monthDisbursements = getLoanDisbursementsForMonth(ym, member);
+      const totalDisbursedCash = monthDisbursements.reduce((acc, l) => acc + Number(l.disbursedCash), 0);
+
+      // 4. Movimientos de Bóveda en este mes (Guardado vs Retirado)
+      const monthVaultDeposits = (state.vaultTransactions || [])
+        .filter(t => t.month === ym && t.type === 'deposit' && (member === 'ALL' || t.owner === member))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const monthVaultWithdrawals = (state.vaultTransactions || [])
+        .filter(t => t.month === ym && t.type === 'withdraw' && (member === 'ALL' || t.owner === member))
+        .reduce((a, b) => a + Number(b.amount), 0);
+
+      const netVaultTransferThisMonth = monthVaultDeposits - monthVaultWithdrawals;
+
+      // Liquidez Total que alimenta la Caja de este mes
+      const totalCashInflow = rolloverIn + totalSalaryIncome + totalDisbursedCash + monthVaultWithdrawals - monthVaultDeposits;
+
+      // 5. Compromisos Fijos + Cuotas del Mes
+      const commitments = getCommitmentsForMonth(ym, member);
+      const totalCommitted = commitments.reduce((acc, c) => acc + c.amount, 0);
+      const paidCommitments = commitments.filter(c => c.paid).reduce((acc, c) => acc + c.amount, 0);
+      const unpaidCommitments = commitments.filter(c => !c.paid).reduce((acc, c) => acc + c.amount, 0);
+      const loanCommitmentsTotal = commitments.filter(c => c.source === 'loan').reduce((acc, c) => acc + c.amount, 0);
+
+      // 6. Gastos Varios del Mes
+      const monthVars = state.variableExpenses.filter(v => {
+        const matchMonth = v.month === ym;
+        const matchMember = member === 'ALL' || v.owner === member;
+        return matchMonth && matchMember;
+      });
+      const totalVar = monthVars.reduce((acc, v) => acc + Number(v.amount), 0);
+
+      // 7. KPIs: Dinero en Mano Hoy vs Separado vs Dinero Libre Real vs Bóveda
+      const cashInHand = totalCashInflow - paidCommitments - totalVar;
+      const realFreeMoney = cashInHand - unpaidCommitments;
+      lastComputedFreeMoney = realFreeMoney;
+
+      const totalVaultBalance = getVaultTotalBalance(ym, member);
+
+      document.getElementById('kpiCashInHand').textContent = formatPEN(cashInHand);
+      if (rolloverIn !== 0) {
+        document.getElementById('kpiCashInHandSub').innerHTML =
+          `Incluye <strong class="${rolloverIn >= 0 ? 'text-sky-300' : 'text-red-300'}">${rolloverIn >= 0 ? '+' : ''}${formatPEN(rolloverIn)}</strong> arrastrado del mes anterior`;
+      } else if (totalDisbursedCash > 0) {
+        document.getElementById('kpiCashInHandSub').innerHTML =
+          `Incluye <strong class="text-emerald-300">+${formatPEN(totalDisbursedCash)}</strong> de desembolso de préstamo`;
+      } else {
+        document.getElementById('kpiCashInHandSub').textContent = 'Plata hoy en cuentas (Ingresos - Pagos ya hechos)';
+      }
+
+      document.getElementById('kpiReservedUnpaid').textContent = formatPEN(unpaidCommitments);
+      document.getElementById('kpiRealFreeMoney').textContent = formatPEN(realFreeMoney);
+      document.getElementById('kpiRealFreeMoney').className = `text-xl sm:text-2xl font-extrabold mt-1 ${realFreeMoney >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+
+      document.getElementById('kpiVaultBalance').textContent = formatPEN(totalVaultBalance);
+      document.getElementById('kpiVaultSub').textContent = netVaultTransferThisMonth > 0
+        ? `+${formatPEN(netVaultTransferThisMonth)} blindados este mes`
+        : 'Ahorro blindado intocable';
+
+      document.getElementById('kpiTotalCommitted').textContent = formatPEN(totalCommitted);
+
+      // Actualizar Barra Inteligente de Rollover y Bóveda
+      const prevYM = addMonthsToYM(ym, -1);
+      const rolloverPill = document.getElementById('rolloverBannerPill');
+      rolloverPill.textContent = `🔄 Saldo Inicial arrastrado de ${formatYMReadable(prevYM)}: ${rolloverIn >= 0 ? '+' : ''}${formatPEN(rolloverIn)}`;
+      rolloverPill.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+        rolloverIn > 0
+          ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+          : (rolloverIn < 0 ? 'bg-red-500/20 text-red-300 border-red-500/30' : 'bg-slate-800 text-slate-400 border-slate-700')
+      }`;
+
+      document.getElementById('vaultMonthNetPill').textContent =
+        `🛡️ Blindado en Bóveda este mes: ${formatPEN(Math.max(0, netVaultTransferThisMonth))}`;
+
+      const nextYM = addMonthsToYM(ym, 1);
+      document.getElementById('rolloverBannerDesc').innerHTML = realFreeMoney > 0
+        ? `Si no gastas más este mes, pasarán <strong class="text-emerald-300">+${formatPEN(realFreeMoney)}</strong> automáticamente como Saldo Inicial de <strong>${formatYMReadable(nextYM)}</strong> (o blinda una parte en la Bóveda hoy).`
+        : `Tu saldo libre actual es <strong class="text-red-300">${formatPEN(realFreeMoney)}</strong>. Puedes retirar fondos de la Bóveda si necesitas cubrir un gasto.`;
+
+      // Ratio DTI contra sueldo real (sin inflar con desembolsos ni arrastres)
+      const dtiRatio = totalSalaryIncome > 0 ? Math.round((loanCommitmentsTotal / totalSalaryIncome) * 100) : 0;
+      const fixedRatio = totalSalaryIncome > 0 ? Math.round((totalCommitted / totalSalaryIncome) * 100) : 0;
+      document.getElementById('kpiDtiSub').textContent = `Deuda: ${dtiRatio}% · Fijos: ${fixedRatio}% de tu sueldo`;
+
+      const dtiBadge = document.getElementById('kpiDtiBadge');
+      if (dtiRatio <= 30) {
+        dtiBadge.textContent = `Saludable (${dtiRatio}%)`;
+        dtiBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+      } else if (dtiRatio <= 40) {
+        dtiBadge.textContent = `Atención (${dtiRatio}%)`;
+        dtiBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+      } else {
+        dtiBadge.textContent = `Riesgo Alto (${dtiRatio}%)`;
+        dtiBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300';
+      }
+
+      document.getElementById('badgePendingCount').textContent = commitments.filter(c => !c.paid).length;
+
+      renderUrgentAlerts(commitments, currentDay);
+      renderCommitmentsList(commitments, currentDay);
+      renderLoansSection(ym);
+      renderVariableExpenses(monthVars, totalVar);
+      renderIncomesAndVault(monthIncomes, monthDisbursements, rolloverIn, prevYM, ym, totalCashInflow, totalVaultBalance, member);
+      updateCharts(paidCommitments, unpaidCommitments, totalVar, Math.max(0, monthVaultDeposits), Math.max(0, realFreeMoney), ym, member);
+    }
+
+    // =====================================================================
+    // GESTIÓN DEL MODAL DE BÓVEDA DE AHORRO (GUARDAR SOBRANTE O RETIRAR)
+    // =====================================================================
+    function openVaultModal(mode = 'deposit') {
+      const ym = document.getElementById('currentMonthPicker').value || '2026-10';
+      const member = document.getElementById('memberFilter').value || 'ALL';
+      const currentVault = getVaultTotalBalance(ym, member);
+
+      document.getElementById('vaultModalFreeMoney').textContent = formatPEN(lastComputedFreeMoney);
+      document.getElementById('vaultModalCurrentVault').textContent = formatPEN(currentVault);
+      setVaultModalMode(mode);
+      document.getElementById('vaultModal').classList.remove('hidden');
+    }
+
+    function closeVaultModal() {
+      document.getElementById('vaultModal').classList.add('hidden');
+    }
+
+    function setVaultModalMode(mode) {
+      currentVaultModalMode = mode;
+      const ym = document.getElementById('currentMonthPicker').value || '2026-10';
+      const btnDep = document.getElementById('btnVaultModeDeposit');
+      const btnWit = document.getElementById('btnVaultModeWithdraw');
+      const quickBox = document.getElementById('vaultQuickButtonsBox');
+      const title = document.getElementById('vaultModalTitle');
+      const submitBtn = document.getElementById('vaultSubmitBtn');
+      const noteInput = document.getElementById('vaultNoteInput');
+
+      if (mode === 'deposit') {
+        btnDep.className = 'py-2 px-2 rounded-lg text-xs font-extrabold bg-cyan-500 text-slate-950';
+        btnWit.className = 'py-2 px-2 rounded-lg text-xs font-extrabold text-slate-400 hover:text-white';
+        quickBox.classList.remove('hidden');
+        title.textContent = 'Blindar Sobrante en Bóveda';
+        submitBtn.textContent = 'Confirmar y Blindar en Bóveda';
+        submitBtn.className = 'w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg transition';
+        noteInput.value = `Sobrante blindado de ${formatYMReadable(ym)}`;
+      } else {
+        btnWit.className = 'py-2 px-2 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950';
+        btnDep.className = 'py-2 px-2 rounded-lg text-xs font-extrabold text-slate-400 hover:text-white';
+        quickBox.classList.add('hidden');
+        title.textContent = 'Retirar de Bóveda a Caja del Mes';
+        submitBtn.textContent = 'Confirmar Retiro hacia Dinero Disponible';
+        submitBtn.className = 'w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg transition';
+        noteInput.value = `Retiro de Bóveda para usar en ${formatYMReadable(ym)}`;
+      }
+    }
+
+    function fillVaultQuickAmount(strategy) {
+      const input = document.getElementById('vaultAmountInput');
+      if (strategy === 'all_free') {
+        input.value = Math.max(0, Number(lastComputedFreeMoney.toFixed(2)));
+      } else if (strategy === 'half_free') {
+        input.value = Math.max(0, Number((lastComputedFreeMoney / 2).toFixed(2)));
+      } else if (strategy === 'prev_rollover') {
+        input.value = Math.max(0, Number(lastComputedRolloverIn.toFixed(2)));
+      }
+    }
+
+    function saveVaultTransaction(e) {
+      e.preventDefault();
+      const ym = document.getElementById('currentMonthPicker').value || '2026-10';
+      const amount = parseFloat(document.getElementById('vaultAmountInput').value) || 0;
+      const goal = document.getElementById('vaultGoalSelect').value;
+      const note = document.getElementById('vaultNoteInput').value.trim();
+      const owner = document.getElementById('vaultOwnerSelect').value;
+
+      if (amount <= 0) {
+        showToast('Ingresa un monto válido mayor a S/ 0.00', 'warning');
+        return;
+      }
+
+      if (currentVaultModalMode === 'withdraw') {
+        const currentVault = getVaultTotalBalance(ym, 'ALL');
+        if (amount > currentVault) {
+          showToast(`Saldo insuficiente en Bóveda (${formatPEN(currentVault)})`, 'warning');
+          return;
+        }
+      }
+
+      state.vaultTransactions.unshift({
+        id: 'vault-' + Date.now(),
+        month: ym,
+        type: currentVaultModalMode,
+        amount,
+        goal,
+        note,
+        owner
+      });
+
+      document.getElementById('vaultAmountInput').value = '';
+      saveState();
+      closeVaultModal();
+      renderAll();
+      showToast(currentVaultModalMode === 'deposit'
+        ? `¡Blindado en Bóveda! ${formatPEN(amount)} (${goal})`
+        : `Retirado a Caja del mes: ${formatPEN(amount)}`, 'info');
+    }
+
+    function deleteVaultTransaction(id) {
+      state.vaultTransactions = state.vaultTransactions.filter(t => t.id !== id);
+      saveState();
+      renderAll();
+      showToast('Movimiento de Bóveda revertido', 'info');
+    }
+
+    // RENDERIZAR PESTAÑA 4: INGRESOS + SALDO INICIAL ARRASTRADO + BÓVEDA
+    function renderIncomesAndVault(incomesList, disbursementsList, rolloverIn, prevYM, currentYM, totalInflow, totalVaultBalance, member) {
+      document.getElementById('incTotalBadge').textContent = formatPEN(totalInflow);
+      document.getElementById('vaultTabTotalBadge').textContent = formatPEN(totalVaultBalance);
+
+      const container = document.getElementById('incomesList');
+
+      // 1. Bloque de Saldo Inicial Arrastrado del Mes Anterior (Rollover)
+      const rolloverHTML = `
+        <div class="p-3.5 rounded-xl border ${rolloverIn >= 0 ? 'bg-sky-950/30 border-sky-500/40' : 'bg-red-950/30 border-red-500/40'} flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm text-white">🔄 Saldo Inicial Arrastrado de ${formatYMReadable(prevYM)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold">Automático</span>
+            </div>
+            <span class="block text-[11px] text-slate-300 mt-0.5">
+              ${rolloverIn > 0
+                ? 'Sobrante real que no se gastó en el mes anterior y sigue disponible en tus cuentas.'
+                : (rolloverIn < 0 ? 'Sobregiro acumulado del mes anterior descontado de este mes.' : 'Sin sobrante previo arrastrado (o ya fue 100% blindado en la Bóveda).')}
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-sm ${rolloverIn >= 0 ? 'text-sky-300' : 'text-red-400'}">${rolloverIn >= 0 ? '+' : ''}${formatPEN(rolloverIn)}</span>
+            ${rolloverIn > 0 ? `
+              <button onclick="openVaultModal('deposit'); fillVaultQuickAmount('prev_rollover');" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition">
+                Blindar en Bóveda
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      // 2. Sueldos e Ingresos del Mes
+      const salaryHTML = incomesList.map(inc => `
+        <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+          <div>
+            <span class="font-bold text-sm text-white">${inc.name}</span>
+            <span class="block text-[11px] text-slate-400">${inc.recurring === 'monthly' ? '🔄 Sueldo/Ingreso Fijo Mensual' : '📅 Ingreso Extra de este mes'} · 👤 ${inc.owner}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-extrabold text-sm text-emerald-400">+${formatPEN(inc.amount)}</span>
+            <button onclick="deleteIncome('${inc.id}')" class="text-slate-500 hover:text-red-400 text-xs"><i class="fa-regular fa-trash-can"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      // 3. Desembolsos de Préstamos Nuevos en el Mes
+      const disbHTML = disbursementsList.map(loan => `
+        <div class="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm text-amber-200">💰 Desembolso: ${loan.name}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Dinero Prestado Disponible</span>
+            </div>
+            <span class="block text-[11px] text-amber-300/80">Entró a tus cuentas en ${formatYMReadable(loan.disbursementMonth)} · 1ra cuota inicia en ${formatYMReadable(loan.startMonth)}</span>
+          </div>
+          <span class="font-extrabold text-sm text-amber-300">+${formatPEN(loan.disbursedCash)}</span>
+        </div>
+      `).join('');
+
+      // 4. Movimientos de Bóveda que afectaron la liquidez de este mes
+      const monthVaultMovs = (state.vaultTransactions || []).filter(t => t.month === currentYM && t.type !== 'initial_seed' && (member === 'ALL' || t.owner === member));
+      const vaultMonthHTML = monthVaultMovs.map(t => `
+        <div class="p-3 rounded-xl bg-cyan-950/25 border border-cyan-500/35 flex items-center justify-between">
+          <div>
+            <span class="font-bold text-sm text-cyan-200">${t.type === 'deposit' ? '🛡️ Transferido a Bóveda:' : '🔓 Retirado de Bóveda:'} ${t.note}</span>
+            <span class="block text-[11px] text-cyan-300/80">${t.goal} · 👤 ${t.owner}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-extrabold text-sm ${t.type === 'deposit' ? 'text-cyan-300' : 'text-amber-300'}">
+              ${t.type === 'deposit' ? '-' : '+'}${formatPEN(t.amount)}
+            </span>
+            <button onclick="deleteVaultTransaction('${t.id}')" class="text-slate-500 hover:text-red-400 text-xs"><i class="fa-regular fa-trash-can"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      container.innerHTML = rolloverHTML + salaryHTML + disbHTML + vaultMonthHTML;
+
+      // Desglose de la Bóveda por Metas / Fondos
+      const goalsMap = {};
+      (state.vaultTransactions || []).forEach(t => {
+        if (member !== 'ALL' && t.owner !== member) return;
+        const g = t.goal || 'Ahorro General';
+        if (!goalsMap[g]) goalsMap[g] = 0;
+        goalsMap[g] += (t.type === 'withdraw' ? -Number(t.amount) : Number(t.amount));
+      });
+
+      const goalsEl = document.getElementById('vaultGoalsBreakdown');
+      goalsEl.innerHTML = Object.entries(goalsMap).map(([goalName, val]) => `
+        <div class="flex items-center justify-between text-xs bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
+          <span class="text-slate-300 font-semibold">${goalName}</span>
+          <span class="font-extrabold text-cyan-300">${formatPEN(val)}</span>
+        </div>
+      `).join('');
+
+      // Historial completo de la Bóveda
+      const historyEl = document.getElementById('vaultHistoryList');
+      const allVault = state.vaultTransactions || [];
+      if (allVault.length === 0) {
+        historyEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Aún no hay movimientos en la Bóveda.</div>`;
+      } else {
+        historyEl.innerHTML = allVault.map(t => `
+          <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between text-xs">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-white">${t.note}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full ${t.type === 'withdraw' ? 'bg-amber-500/20 text-amber-300' : 'bg-cyan-500/20 text-cyan-300'} font-bold">
+                  ${t.goal}
+                </span>
+              </div>
+              <span class="text-[11px] text-slate-400 block mt-0.5">${formatYMReadable(t.month)} · 👤 ${t.owner}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="font-extrabold text-sm ${t.type === 'withdraw' ? 'text-amber-300' : 'text-cyan-300'}">
+                ${t.type === 'withdraw' ? '-' : '+'}${formatPEN(t.amount)}
+              </span>
+              <button onclick="deleteVaultTransaction('${t.id}')" class="text-slate-500 hover:text-red-400"><i class="fa-regular fa-trash-can"></i></button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =====================================================================
+    // BANNER ROJO DE ALERTAS + WHATSAPP EN 1 CLIC
+    // =====================================================================
+    function renderUrgentAlerts(commitments, currentDay) {
+      const banner = document.getElementById('urgentAlertBanner');
+      const urgentItems = commitments
+        .map(item => ({ item, urgency: getDueUrgency(item, currentDay) }))
+        .filter(x => x.urgency.isUrgent);
+
+      if (urgentItems.length === 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      banner.classList.remove('hidden');
+      const urgentSum = urgentItems.reduce((acc, x) => acc + x.item.amount, 0);
+      document.getElementById('urgentAlertTitle').textContent =
+        `¡Atención! Tienes ${urgentItems.length} pago(s) por vencer esta semana o vencidos por ${formatPEN(urgentSum)}`;
+
+      const listEl = document.getElementById('urgentAlertList');
+      listEl.innerHTML = urgentItems.map(({ item, urgency }) => {
+        const safeName = item.name.replace(/'/g, "\\'");
+        const safeUrg = urgency.label.replace(/'/g, "\\'");
+        return `
+          <div class="flex items-center justify-between gap-2 bg-red-950/90 border border-red-400/50 rounded-xl px-3.5 py-2.5 text-xs">
+            <div class="min-w-0">
+              <span class="font-extrabold text-white block truncate">${item.name}</span>
+              <span class="text-red-200 block text-[10px]">${urgency.label}</span>
+              <span class="text-emerald-300 font-extrabold text-xs">${formatPEN(item.amount)} <span class="text-slate-400 font-normal">· ${item.owner}</span></span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="sendSingleItemWhatsApp('${safeName}', ${item.amount}, ${item.dueDay}, '${safeUrg}')"
+                title="Enviar recordatorio de este pago por WhatsApp"
+                class="w-8 h-8 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 flex items-center justify-center transition">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+              </button>
+              <button onclick="handleTogglePayCommitment('${item.execKey}', '${item.ruleType}', ${item.budgetAmount}, false, '${safeName}')"
+                class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] transition">
+                Pagar ya
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function saveRecipientPreference() {
+      state.whatsappConfig.preferredRecipient = document.getElementById('waRecipientSelect').value;
+      saveState(false);
+    }
+
+    function buildUrgentWhatsAppMessage() {
+      const ym = document.getElementById('currentMonthPicker').value || '2026-10';
+      const currentDay = Number(document.getElementById('currentDayInput').value) || 24;
+      const commitments = getCommitmentsForMonth(ym, 'ALL');
+      const urgentItems = commitments
+        .map(item => ({ item, urgency: getDueUrgency(item, currentDay) }))
+        .filter(x => x.urgency.isUrgent);
+
+      const urgentSum = urgentItems.reduce((acc, x) => acc + x.item.amount, 0);
+      const cashTxt = document.getElementById('kpiCashInHand').textContent;
+      const freeTxt = document.getElementById('kpiRealFreeMoney').textContent;
+      const vaultTxt = document.getElementById('kpiVaultBalance').textContent;
+
+      const lines = [
+        `🚨 *ALERTA DE PAGOS - FINANZAHOGAR PE*`,
+        `📅 *Mes:* ${formatYMReadable(ym)} (Día ${currentDay})`,
+        `⚠️ Tienes *${urgentItems.length} pago(s)* pendientes por vencer esta semana:`,
+        ``
+      ];
+
+      urgentItems.forEach(({ item, urgency }, idx) => {
+        lines.push(`${idx + 1}. *${item.name}*`);
+        lines.push(`   ⏰ ${urgency.label} · *${formatPEN(item.amount)}* (${item.owner})`);
+      });
+
+      lines.push(``);
+      lines.push(`💰 *Total Urgente a Pagar:* ${formatPEN(urgentSum)}`);
+      lines.push(`🏦 *Dinero en Mano Hoy:* ${cashTxt}`);
+      lines.push(`✅ *Dinero Libre Real:* ${freeTxt}`);
+      lines.push(`🛡️ *Bóveda de Ahorro:* ${vaultTxt}`);
+      return lines.join('\n');
+    }
+
+    function formatPeruPhone(raw) {
+      const digits = String(raw || '').replace(/\D/g, '');
+      if (!digits) return '';
+      return digits.startsWith('51') ? digits : '51' + digits;
+    }
+
+    function sendUrgentSummaryWhatsApp() {
+      const target = document.getElementById('waRecipientSelect').value;
+      const text = buildUrgentWhatsAppMessage();
+      let phone = '';
+
+      if (target === 'wife') {
+        phone = formatPeruPhone(state.whatsappConfig?.wifePhone);
+        if (!phone) {
+          openWhatsAppConfigModal(true);
+          showToast('Configura el celular de tu esposa (+51) o elige "Elegir chat"', 'warning');
+          return;
+        }
+      } else if (target === 'husband') {
+        phone = formatPeruPhone(state.whatsappConfig?.husbandPhone);
+        if (!phone) {
+          openWhatsAppConfigModal(true);
+          showToast('Configura tu celular (+51) o elige "Elegir chat"', 'warning');
+          return;
+        }
+      }
+
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+        : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast('Abriendo WhatsApp con el resumen semanal...');
+    }
+
+    function sendSingleItemWhatsApp(name, amount, dueDay, urgencyLabel) {
+      const target = document.getElementById('waRecipientSelect')?.value || 'choose';
+      let phone = '';
+      if (target === 'wife') phone = formatPeruPhone(state.whatsappConfig?.wifePhone);
+      if (target === 'husband') phone = formatPeruPhone(state.whatsappConfig?.husbandPhone);
+
+      const msg = `🔔 *Recordatorio FinanzaHogar PE*\n• Pago pendiente: *${name}*\n• Estado: ${urgencyLabel}\n• Monto: *${formatPEN(amount)}*\n_Avísame apenas lo pagues para marcarlo en el sistema._`;
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+        : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast(`Recordatorio de "${name}" listo en WhatsApp`);
+    }
+
+    function openWhatsAppConfigModal(updatePreview = true) {
+      document.getElementById('waWifePhoneInput').value = state.whatsappConfig?.wifePhone || '';
+      document.getElementById('waHusbandPhoneInput').value = state.whatsappConfig?.husbandPhone || '';
+      if (updatePreview) {
+        document.getElementById('waPreviewTextarea').value = buildUrgentWhatsAppMessage();
+      }
+      document.getElementById('waConfigModal').classList.remove('hidden');
+    }
+
+    function closeWhatsAppConfigModal() {
+      document.getElementById('waConfigModal').classList.add('hidden');
+    }
+
+    function saveWhatsAppPhones() {
+      state.whatsappConfig = {
+        wifePhone: document.getElementById('waWifePhoneInput').value.trim(),
+        husbandPhone: document.getElementById('waHusbandPhoneInput').value.trim(),
+        preferredRecipient: document.getElementById('waRecipientSelect')?.value || 'wife'
+      };
+      saveState();
+      closeWhatsAppConfigModal();
+      showToast('Teléfonos WhatsApp (+51) guardados y sincronizados');
+    }
+
+    function copyWhatsAppPreview() {
+      const area = document.getElementById('waPreviewTextarea');
+      area.value = buildUrgentWhatsAppMessage();
+      area.select();
+      area.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('Resumen copiado al portapapeles');
+      } catch (e) {
+        showToast('Selecciona el texto para copiar', 'warning');
+      }
+    }
+
+    // =====================================================================
+    // RENDERIZAR LISTA DE COMPROMISOS DEL MES Y MODAL DE RECIBO VARIABLE
+    // =====================================================================
+    function renderCommitmentsList(commitments, currentDay) {
+      const total = commitments.reduce((a, c) => a + c.amount, 0);
+      const paid = commitments.filter(c => c.paid).reduce((a, c) => a + c.amount, 0);
+      const pending = total - paid;
+
+      document.getElementById('fixedListTotal').textContent = formatPEN(total);
+      document.getElementById('fixedListPaid').textContent = formatPEN(paid);
+      document.getElementById('fixedListPending').textContent = formatPEN(pending);
+
+      const container = document.getElementById('monthlyCommitmentsList');
+      if (commitments.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No hay pagos fijos ni cuotas programadas para este mes.</div>`;
+        return;
+      }
+
+      container.innerHTML = commitments.map(item => {
+        const urgency = getDueUrgency(item, currentDay);
+        const cardBorder = urgency.isUrgent
+          ? 'border-red-500/70 bg-red-950/20'
+          : (item.paid ? 'border-emerald-500/30 bg-emerald-950/10 opacity-80' : 'border-slate-800 bg-slate-900/70');
+        const safeName = item.name.replace(/'/g, "\\'");
+        const safeUrg = urgency.label.replace(/'/g, "\\'");
+
+        return `
+          <div class="p-3.5 rounded-xl border ${cardBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
+            <div class="flex items-start gap-3">
+              <button onclick="handleTogglePayCommitment('${item.execKey}', '${item.ruleType}', ${item.budgetAmount}, ${item.paid}, '${safeName}')"
+                class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border ${item.paid ? 'bg-emerald-500 border-emerald-400 text-slate-950' : 'bg-slate-800 border-slate-600 text-slate-400 hover:border-emerald-400'}">
+                <i class="fa-solid fa-check text-xs"></i>
+              </button>
+              <div>
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="font-extrabold text-sm ${item.paid ? 'line-through text-slate-400' : 'text-white'}">${item.name}</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full border ${urgency.colorClass}">${urgency.label}</span>
+                </div>
+                <div class="flex items-center flex-wrap gap-2 text-[11px] text-slate-400 mt-1">
+                  <span class="text-indigo-300 font-semibold">${item.badgeText}</span>
+                  <span>·</span>
+                  <span>👤 ${item.owner}</span>
+                  ${item.ruleType === 'variable_bill' && !item.paid ? `<span class="text-amber-300">· (Confirmarás monto exacto al pagar)</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-2 border-t sm:border-t-0 border-slate-800 pt-2 sm:pt-0">
+              <div class="text-right mr-1">
+                <span class="text-base font-extrabold ${item.paid ? 'text-emerald-400' : 'text-white'}">${formatPEN(item.amount)}</span>
+                ${item.ruleType === 'variable_bill' && item.paid && item.amount !== item.budgetAmount
+                  ? `<span class="block text-[10px] text-slate-400">Est: ${formatPEN(item.budgetAmount)}</span>` : ''}
+              </div>
+
+              ${!item.paid ? `
+                <button onclick="sendSingleItemWhatsApp('${safeName}', ${item.amount}, ${item.dueDay}, '${safeUrg}')"
+                  title="Recordar por WhatsApp"
+                  class="p-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 text-xs transition">
+                  <i class="fa-brands fa-whatsapp"></i>
+                </button>
+              ` : ''}
+
+              <button onclick="handleTogglePayCommitment('${item.execKey}', '${item.ruleType}', ${item.budgetAmount}, ${item.paid}, '${safeName}')"
+                class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${item.paid ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}">
+                ${item.paid ? 'Desmarcar' : (item.ruleType === 'variable_bill' ? 'Pagar Recibo' : 'Marcar Pagado')}
+              </button>
+
+              ${item.source === 'rule' ? `
+                <button onclick="deleteFixedRule('${item.refId}')" title="Eliminar regla permanente" class="p-1.5 text-slate-500 hover:text-red-400 text-xs">
+                  <i class="fa-regular fa-trash-can"></i>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleTogglePayCommitment(execKey, ruleType, defaultAmount, currentlyPaid, itemName = 'Compromiso') {
+      if (currentlyPaid) {
+        delete state.monthlyExecution[execKey];
+        saveState();
+        renderAll();
+        showToast(`Pago desmarcado: ${itemName}`, 'info');
+        return;
+      }
+
+      if (ruleType === 'variable_bill') {
+        pendingVariableBillKey = execKey;
+        document.getElementById('varBillModalTitle').textContent = `Pagar Recibo: ${itemName}`;
+        document.getElementById('varBillEstimatedLabel').textContent = formatPEN(defaultAmount);
+        document.getElementById('varBillActualInput').value = Number(defaultAmount).toFixed(2);
+        document.getElementById('variableBillModal').classList.remove('hidden');
+        document.getElementById('varBillActualInput').focus();
+        return;
+      }
+
+      state.monthlyExecution[execKey] = {
+        paid: true,
+        actualAmount: Number(defaultAmount),
+        paidAt: new Date().toISOString()
+      };
+      saveState();
+      renderAll();
+      showToast(`¡Pagado! ${itemName} (${formatPEN(defaultAmount)})`);
+    }
+
+    function closeVariableBillModal() {
+      pendingVariableBillKey = null;
+      document.getElementById('variableBillModal').classList.add('hidden');
+    }
+
+    function confirmVariableBillPayment() {
+      if (!pendingVariableBillKey) return;
+      const val = parseFloat(document.getElementById('varBillActualInput').value);
+      if (isNaN(val) || val <= 0) {
+        showToast('Ingresa un monto válido en Soles (S/)', 'warning');
+        return;
+      }
+      state.monthlyExecution[pendingVariableBillKey] = {
+        paid: true,
+        actualAmount: val,
+        paidAt: new Date().toISOString()
+      };
+      closeVariableBillModal();
+      saveState();
+      renderAll();
+      showToast(`Recibo pagado con monto exacto: ${formatPEN(val)}`);
+    }
+
+    // =====================================================================
+    // REGLAS AUTOMÁTICAS
+    // =====================================================================
+    function toggleRuleTypeFields() {
+      const type = document.getElementById('ruleType').value;
+      const seasonalBox = document.getElementById('seasonalMonthsBox');
+      const amountLabel = document.getElementById('ruleAmountLabel');
+
+      if (type === 'seasonal') {
+        seasonalBox.classList.remove('hidden');
+        amountLabel.textContent = 'Pensión / Monto Fijo (S/)';
+      } else if (type === 'variable_bill') {
+        seasonalBox.classList.add('hidden');
+        amountLabel.textContent = 'Promedio Estimado (S/)';
+      } else {
+        seasonalBox.classList.add('hidden');
+        amountLabel.textContent = 'Monto Mensual Exacto (S/)';
+      }
+    }
+
+    function selectSchoolMonths() {
+      document.querySelectorAll('.season-chk').forEach(chk => {
+        const m = Number(chk.value);
+        chk.checked = (m >= 3 && m <= 12);
+      });
+    }
+
+    function selectAllMonths() {
+      document.querySelectorAll('.season-chk').forEach(chk => chk.checked = true);
+    }
+
+    function saveFixedRule(e) {
+      e.preventDefault();
+      const name = document.getElementById('ruleName').value.trim();
+      const type = document.getElementById('ruleType').value;
+      const amount = parseFloat(document.getElementById('ruleAmount').value) || 0;
+      const dueDay = parseInt(document.getElementById('ruleDueDay').value, 10) || 15;
+      const owner = document.getElementById('ruleOwner').value;
+
+      let activeMonths = [1,2,3,4,5,6,7,8,9,10,11,12];
+      if (type === 'seasonal') {
+        activeMonths = Array.from(document.querySelectorAll('.season-chk:checked')).map(c => Number(c.value));
+        if (activeMonths.length === 0) {
+          showToast('Selecciona al menos un mes para la regla por temporada', 'warning');
+          return;
+        }
+      }
+
+      state.fixedRules.push({
+        id: 'rule-' + Date.now(),
+        name,
+        type,
+        amount,
+        dueDay,
+        activeMonths,
+        owner
+      });
+
+      document.getElementById('fixedRuleForm').reset();
+      toggleRuleTypeFields();
+      saveState();
+      renderAll();
+      showToast(`Regla automática "${name}" guardada`);
+    }
+
+    function deleteFixedRule(ruleId) {
+      state.fixedRules = state.fixedRules.filter(r => r.id !== ruleId);
+      saveState();
+      renderAll();
+      showToast('Regla automática eliminada', 'info');
+    }
+
+    // =====================================================================
+    // PRÉSTAMOS + DESEMBOLSOS NUEVOS vs ANTIGUOS
+    // =====================================================================
+    function setLoanMode(mode) {
+      currentLoanMode = mode;
+      const btnSimple = document.getElementById('btnLoanModeSimple');
+      const btnBank = document.getElementById('btnLoanModeBank');
+      const simpleFields = document.getElementById('loanSimpleFields');
+      const bankFields = document.getElementById('loanBankFields');
+
+      if (mode === 'simple') {
+        btnSimple.className = 'py-2 px-2 rounded-lg text-xs font-bold bg-emerald-600 text-white';
+        btnBank.className = 'py-2 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+        simpleFields.classList.remove('hidden');
+        bankFields.classList.add('hidden');
+      } else {
+        btnBank.className = 'py-2 px-2 rounded-lg text-xs font-bold bg-indigo-600 text-white';
+        btnSimple.className = 'py-2 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+        bankFields.classList.remove('hidden');
+        simpleFields.classList.add('hidden');
+        previewBankQuota();
+      }
+    }
+
+    function toggleDisbursementFields() {
+      const type = document.getElementById('loanDisbursementType').value;
+      const box = document.getElementById('newDisbursementFields');
+      const currentYM = document.getElementById('currentMonthPicker').value || '2026-10';
+
+      if (type === 'new_cash') {
+        box.classList.remove('hidden');
+        document.getElementById('loanDisbursementMonth').value = currentYM;
+        document.getElementById('loanStartMonth').value = addMonthsToYM(currentYM, 1);
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    function setQuickInstallments(months) {
+      document.getElementById('loanTotalInstallments').value = months;
+      previewBankQuota();
+    }
+
+    function previewBankQuota() {
+      const P = parseFloat(document.getElementById('loanPrincipal').value) || 0;
+      const tea = parseFloat(document.getElementById('loanTea').value) || 0;
+      const ins = parseFloat(document.getElementById('loanInsurance').value) || 0;
+      const n = parseInt(document.getElementById('loanTotalInstallments').value, 10) || 12;
+      const q = calcFrenchQuota(P, tea, ins, n);
+      document.getElementById('bankQuotaPreview').textContent = formatPEN(q);
+
+      const disbInput = document.getElementById('loanDisbursedCash');
+      if (document.getElementById('loanDisbursementType').value === 'new_cash' && P > 0 && !disbInput.value) {
+        disbInput.value = P;
+      }
+    }
+
+    function saveLoan(e) {
+      e.preventDefault();
+      const name = document.getElementById('loanName').value.trim();
+      const disbursementType = document.getElementById('loanDisbursementType').value;
+      const disbursementMonth = document.getElementById('loanDisbursementMonth').value || document.getElementById('currentMonthPicker').value;
+      const startMonth = document.getElementById('loanStartMonth').value;
+      const dueDay = parseInt(document.getElementById('loanDueDay').value, 10) || 15;
+      const totalInstallments = parseInt(document.getElementById('loanTotalInstallments').value, 10) || 12;
+      const owner = document.getElementById('loanOwner').value;
+
+      let monthlyPayment = 0;
+      let principal = 0;
+      let tea = 0;
+      let insurance = 0;
+
+      if (currentLoanMode === 'simple') {
+        monthlyPayment = parseFloat(document.getElementById('loanSimpleQuota').value) || 0;
+        if (monthlyPayment <= 0) {
+          showToast('Ingresa el monto fijo de la cuota mensual en S/', 'warning');
+          return;
+        }
+        principal = monthlyPayment * totalInstallments;
+      } else {
+        principal = parseFloat(document.getElementById('loanPrincipal').value) || 0;
+        tea = parseFloat(document.getElementById('loanTea').value) || 0;
+        insurance = parseFloat(document.getElementById('loanInsurance').value) || 0;
+        if (principal <= 0) {
+          showToast('Ingresa el capital financiado por el banco en S/', 'warning');
+          return;
+        }
+        monthlyPayment = calcFrenchQuota(principal, tea, insurance, totalInstallments);
+      }
+
+      let disbursedCash = 0;
+      if (disbursementType === 'new_cash') {
+        disbursedCash = parseFloat(document.getElementById('loanDisbursedCash').value) || principal;
+        if (disbursedCash <= 0) {
+          showToast('Ingresa cuánto dinero te desembolsaron en cuenta', 'warning');
+          return;
+        }
+      }
+
+      state.loans.push({
+        id: 'loan-' + Date.now(),
+        name,
+        mode: currentLoanMode,
+        disbursementType,
+        disbursedCash,
+        disbursementMonth,
+        principal,
+        tea,
+        insurance,
+        totalInstallments,
+        startMonth,
+        dueDay,
+        monthlyPayment,
+        owner
+      });
+
+      document.getElementById('loanForm').reset();
+      toggleDisbursementFields();
+      saveState();
+      renderAll();
+      showToast(disbursementType === 'new_cash'
+        ? `Préstamo nuevo registrado (+${formatPEN(disbursedCash)} disponibles en ${formatYMReadable(disbursementMonth)})`
+        : `Préstamo "${name}" registrado y conectado al mes`);
+    }
+
+    function renderLoansSection(ym) {
+      const container = document.getElementById('loansContainer');
+      const avEl = document.getElementById('advisorAvalancheText');
+      const snEl = document.getElementById('advisorSnowballText');
+
+      if (state.loans.length === 0) {
+        avEl.textContent = 'Sin deudas activas registradas.';
+        snEl.textContent = 'Sin deudas activas registradas.';
+        container.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400">No tienes préstamos activos registrados.</div>`;
+        return;
+      }
+
+      const enriched = state.loans.map(loan => {
+        let paidCount = 0;
+        for (let i = 0; i < loan.totalInstallments; i++) {
+          const mYM = addMonthsToYM(loan.startMonth, i);
+          const key = `${mYM}__${loan.id}`;
+          if (state.monthlyExecution[key]?.paid || mYM < ym) paidCount++;
+        }
+        const remainingInstallments = Math.max(0, loan.totalInstallments - paidCount);
+        const remainingBalance = remainingInstallments * loan.monthlyPayment;
+        return { loan, paidCount, remainingInstallments, remainingBalance };
+      });
+
+      const activeEnriched = enriched.filter(x => x.remainingInstallments > 0);
+      if (activeEnriched.length > 0) {
+        const highestTea = [...activeEnriched].sort((a, b) => (b.loan.tea || 0) - (a.loan.tea || 0))[0];
+        const smallestBal = [...activeEnriched].sort((a, b) => a.remainingBalance - b.remainingBalance)[0];
+        avEl.textContent = `Prepaga "${highestTea.loan.name}" (${highestTea.loan.tea > 0 ? 'TEA ' + highestTea.loan.tea + '%' : 'Cuota Fija'}) para ahorrar más intereses.`;
+        snEl.textContent = `Liquida primero "${smallestBal.loan.name}" (restan ${smallestBal.remainingInstallments} cuotas) para liberar ${formatPEN(smallestBal.loan.monthlyPayment)}/mes.`;
+      } else {
+        avEl.textContent = '¡Todas las deudas están pagadas!';
+        snEl.textContent = '¡Flujo mensual 100% liberado!';
+      }
+
+      container.innerHTML = enriched.map(({ loan, paidCount }) => {
+        const progress = Math.min(100, Math.round((paidCount / loan.totalInstallments) * 100));
+        const endMonth = addMonthsToYM(loan.startMonth, loan.totalInstallments - 1);
+        const isNewCash = loan.disbursementType === 'new_cash' && Number(loan.disbursedCash) > 0;
+
+        return `
+          <div class="glass-card rounded-2xl p-4 border border-slate-800 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <h4 class="font-extrabold text-white text-base">${loan.name}</h4>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${loan.mode === 'bank' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">
+                    ${loan.mode === 'bank' ? `TEA ${loan.tea}%` : 'Cuota Fija'}
+                  </span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${isNewCash ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-800 text-slate-400'}">
+                    ${isNewCash ? `💰 Desembolso: ${formatPEN(loan.disbursedCash)} (${formatYMReadable(loan.disbursementMonth)})` : 'Deuda Anterior (Plata ya gastada)'}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">
+                  Vence el <strong>día ${loan.dueDay}</strong> · 1ra Cuota: ${formatYMReadable(loan.startMonth)} · Última Cuota: <strong>${formatYMReadable(endMonth)}</strong> (${loan.totalInstallments} meses)
+                </p>
+              </div>
+              <div class="text-right">
+                <span class="text-lg font-extrabold text-emerald-400">${formatPEN(loan.monthlyPayment)}<span class="text-xs text-slate-400">/mes</span></span>
+                <span class="block text-[11px] text-slate-400">Avance: ${paidCount} de ${loan.totalInstallments} cuotas (${progress}%)</span>
+              </div>
+            </div>
+
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400" style="width: ${progress}%"></div>
+            </div>
+
+            <div class="flex items-center justify-between pt-1">
+              <button onclick="openScheduleModal('${loan.id}')" class="text-xs font-bold text-indigo-300 hover:text-indigo-200 flex items-center gap-1">
+                <i class="fa-solid fa-table-list"></i> Ver Cronograma Completo (${loan.totalInstallments} cuotas)
+              </button>
+              <button onclick="deleteLoan('${loan.id}')" class="text-xs text-slate-500 hover:text-red-400">
+                <i class="fa-regular fa-trash-can"></i> Eliminar
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openScheduleModal(loanId) {
+      const loan = state.loans.find(l => l.id === loanId);
+      if (!loan) return;
+      const currentYM = document.getElementById('currentMonthPicker').value;
+
+      document.getElementById('scheduleModalTitle').textContent = `Cronograma: ${loan.name}`;
+      document.getElementById('scheduleModalSub').textContent =
+        `Cuota fija: ${formatPEN(loan.monthlyPayment)} · Vence el día ${loan.dueDay} de cada mes (${loan.totalInstallments} cuotas)`;
+
+      const tbody = document.getElementById('scheduleTableBody');
+      let balance = Number(loan.principal) || (loan.monthlyPayment * loan.totalInstallments);
+      const tem = loan.tea > 0 ? (Math.pow(1 + (loan.tea / 100), 1 / 12) - 1) : 0;
+
+      const rows = [];
+      for (let i = 0; i < loan.totalInstallments; i++) {
+        const mYM = addMonthsToYM(loan.startMonth, i);
+        const execKey = `${mYM}__${loan.id}`;
+        const isPaid = Boolean(state.monthlyExecution[execKey]?.paid) || mYM < currentYM;
+
+        let interest = tem > 0 ? balance * tem : 0;
+        let seg = Number(loan.insurance) || 0;
+        let capital = loan.monthlyPayment - interest - seg;
+        if (tem === 0) capital = loan.monthlyPayment;
+        balance = Math.max(0, balance - capital);
+
+        rows.push(`
+          <tr class="${mYM === currentYM ? 'bg-indigo-950/40 font-bold' : ''}">
+            <td class="py-2">Cuota ${i + 1}</td>
+            <td class="py-2">${formatYMReadable(mYM)} (Día ${loan.dueDay})</td>
+            <td class="py-2">${formatPEN(capital)}</td>
+            <td class="py-2 text-amber-300">${formatPEN(interest)}</td>
+            <td class="py-2">${formatPEN(seg)}</td>
+            <td class="py-2 font-bold text-white">${formatPEN(loan.monthlyPayment)}</td>
+            <td class="py-2 text-slate-300">${formatPEN(balance)}</td>
+            <td class="py-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isPaid ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+                ${isPaid ? 'Pagada' : 'Por Pagar'}
+              </span>
+            </td>
+          </tr>
+        `);
+      }
+
+      tbody.innerHTML = rows.join('');
+      document.getElementById('scheduleModal').classList.remove('hidden');
+    }
+
+    function closeScheduleModal() {
+      document.getElementById('scheduleModal').classList.add('hidden');
+    }
+
+    function deleteLoan(id) {
+      state.loans = state.loans.filter(l => l.id !== id);
+      saveState();
+      renderAll();
+      showToast('Préstamo eliminado', 'info');
+    }
+
+    // =====================================================================
+    // GASTOS VARIOS / YAPE / PLIN
+    // =====================================================================
+    function saveVariableExpense(e) {
+      e.preventDefault();
+      const ym = document.getElementById('currentMonthPicker').value;
+      const name = document.getElementById('varName').value.trim();
+      const amount = parseFloat(document.getElementById('varAmount').value) || 0;
+      const method = document.getElementById('varMethod').value;
+      const category = document.getElementById('varCategory').value;
+      const owner = document.getElementById('varOwner').value;
+
+      state.variableExpenses.unshift({
+        id: 'var-' + Date.now(),
+        month: ym,
+        name,
+        amount,
+        method,
+        category,
+        owner
+      });
+
+      e.target.reset();
+      saveState();
+      renderAll();
+      showToast(`Gasto registrado: ${name} (${formatPEN(amount)})`);
+    }
+
+    function renderVariableExpenses(list, total) {
+      document.getElementById('varTotalBadge').textContent = formatPEN(total);
+      const container = document.getElementById('variableExpensesList');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No hay gastos varios ni Yape registrados en este mes.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(v => `
+        <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+          <div>
+            <span class="font-bold text-sm text-white">${v.name}</span>
+            <span class="block text-[11px] text-slate-400">${v.category} · <strong>${v.method}</strong> · 👤 ${v.owner}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-extrabold text-sm text-rose-400">-${formatPEN(v.amount)}</span>
+            <button onclick="deleteVarExpense('${v.id}')" class="text-slate-500 hover:text-red-400 text-xs"><i class="fa-regular fa-trash-can"></i></button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function deleteVarExpense(id) {
+      state.variableExpenses = state.variableExpenses.filter(v => v.id !== id);
+      saveState();
+      renderAll();
+      showToast('Gasto vario eliminado', 'info');
+    }
+
+    // =====================================================================
+    // INGRESOS
+    // =====================================================================
+    function saveIncome(e) {
+      e.preventDefault();
+      const ym = document.getElementById('currentMonthPicker').value;
+      const name = document.getElementById('incName').value.trim();
+      const amount = parseFloat(document.getElementById('incAmount').value) || 0;
+      const recurring = document.getElementById('incRecurring').value;
+      const owner = document.getElementById('incOwner').value;
+
+      state.incomes.push({
+        id: 'inc-' + Date.now(),
+        name,
+        amount,
+        recurring,
+        month: ym,
+        owner
+      });
+
+      e.target.reset();
+      saveState();
+      renderAll();
+      showToast(`Ingreso "${name}" guardado`);
+    }
+
+    function deleteIncome(id) {
+      state.incomes = state.incomes.filter(i => i.id !== id);
+      saveState();
+      renderAll();
+      showToast('Ingreso eliminado', 'info');
+    }
+
+    // =====================================================================
+    // GRÁFICOS: DISTRIBUCIÓN ACTUAL Y PROYECCIÓN 6 MESES
+    // =====================================================================
+    function updateCharts(paidFixed, unpaidFixed, varTotal, vaultThisMonth, freeMoney, currentYM, member) {
+      const ctx1 = document.getElementById('chartMonthDistribution');
+      if (chartDist) chartDist.destroy();
+      chartDist = new Chart(ctx1, {
+        type: 'doughnut',
+        data: {
+          labels: ['Fijos/Bancos Pagados', 'Separado (Por Pagar)', 'Gastos Varios/Yape', 'Blindado en Bóveda', 'Dinero Libre Real'],
+          datasets: [{
+            data: [paidFixed, unpaidFixed, varTotal, vaultThisMonth, freeMoney],
+            backgroundColor: ['#10b981', '#f59e0b', '#f43f5e', '#22d3ee', '#38bdf8'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 } } } }
+        }
+      });
+
+      const ctx2 = document.getElementById('chartSixMonthsProjection');
+      if (chartProj) chartProj.destroy();
+
+      const labels = [];
+      const dataFixedRules = [];
+      const dataLoanQuotas = [];
+
+      for (let i = 0; i < 6; i++) {
+        const targetYM = addMonthsToYM(currentYM, i);
+        const items = getCommitmentsForMonth(targetYM, member);
+        labels.push(formatYMReadable(targetYM).slice(0, 8));
+        dataFixedRules.push(items.filter(x => x.source === 'rule').reduce((a, b) => a + b.amount, 0));
+        dataLoanQuotas.push(items.filter(x => x.source === 'loan').reduce((a, b) => a + b.amount, 0));
+      }
+
+      chartProj = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Gastos Fijos y Colegio (S/)', data: dataFixedRules, backgroundColor: '#10b981' },
+            { label: 'Cuotas de Préstamos (S/)', data: dataLoanQuotas, backgroundColor: '#6366f1' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, ticks: { color: '#94a3b8' } },
+            y: { stacked: true, ticks: { color: '#94a3b8' } }
+          },
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 } } } }
+        }
+      });
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = 'tab-btn flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-slate-400 hover:text-white';
+      });
+      const activeBtn = document.getElementById('btn-' + tabId);
+      if (activeBtn) {
+        activeBtn.className = 'tab-btn flex-1 min-w-[155px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 bg-emerald-600 text-white shadow';
+      }
+      renderAll();
+    }
+
+    // =====================================================================
+    // SINCRONIZACIÓN NUBE (GOOGLE SHEETS + ALARMAS DE GOOGLE CALENDAR)
+    // =====================================================================
+    function openSyncModal() {
+      document.getElementById('syncFamilyCodeInput').value = state.familyCode || 'HOGAR-2026';
+      document.getElementById('syncWebAppUrlInput').value = state.scriptUrl || '';
+      document.getElementById('syncHusbandEmailInput').value = state.alertEmails?.husband || '';
+      document.getElementById('syncWifeEmailInput').value = state.alertEmails?.wife || '';
+      document.getElementById('syncModal').classList.remove('hidden');
+    }
+
+    function closeSyncModal() {
+      document.getElementById('syncModal').classList.add('hidden');
+    }
+
+    async function saveSyncSettingsAndPush() {
+      state.familyCode = document.getElementById('syncFamilyCodeInput').value.trim().toUpperCase() || 'HOGAR-2026';
+      state.scriptUrl = document.getElementById('syncWebAppUrlInput').value.trim();
+      state.alertEmails = {
+        husband: document.getElementById('syncHusbandEmailInput').value.trim(),
+        wife: document.getElementById('syncWifeEmailInput').value.trim()
+      };
+      saveState(false);
+      renderAll();
+
+      if (!state.scriptUrl) {
+        document.getElementById('syncFeedbackBox').textContent = 'Configuración guardada localmente.';
+        showToast('Código familiar guardado localmente');
+        return;
+      }
+
+      document.getElementById('syncFeedbackBox').textContent = 'Subiendo datos y actualizando alarmas de celular...';
+      await pushToCloudSilent(true);
+    }
+
+    async function pushToCloudSilent(showMsg = false) {
+      if (!state.scriptUrl) return;
+      try {
+        await fetch(state.scriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            code: state.familyCode,
+            member: document.getElementById('memberFilter').value,
+            payload: state
+          })
+        });
+        if (showMsg) {
+          document.getElementById('syncFeedbackBox').textContent = '¡Sincronizado en Google Sheets y alarmas de Calendar actualizadas!';
+          showToast('Sincronizado con Google Sheets');
+        }
+      } catch (e) {
+        if (showMsg) {
+          document.getElementById('syncFeedbackBox').textContent = 'Error de red al subir: ' + e.message;
+        }
+      }
+    }
+
+    async function pullFromCloud(showMsg = false) {
+      const url = document.getElementById('syncWebAppUrlInput').value.trim() || state.scriptUrl;
+      const code = (document.getElementById('syncFamilyCodeInput').value.trim() || state.familyCode).toUpperCase();
+      if (!url) {
+        if (showMsg) showToast('Primero pega la URL /exec de tu Google Apps Script', 'warning');
+        return;
+      }
+      try {
+        if (showMsg) document.getElementById('syncFeedbackBox').textContent = 'Descargando datos familiares...';
+        const res = await fetch(`${url}?code=${encodeURIComponent(code)}`);
+        const data = await res.json();
+        if (data.status === 'ok' && data.payload) {
+          state = Object.assign(JSON.parse(JSON.stringify(defaultState)), data.payload);
+          state.scriptUrl = url;
+          state.familyCode = code;
+          saveState(false);
+          renderAll();
+          if (showMsg) {
+            document.getElementById('syncFeedbackBox').textContent = `Actualizado desde la nube (${data.updatedAt})`;
+            showToast('Datos actualizados desde la nube');
+          }
+        } else if (showMsg) {
+          document.getElementById('syncFeedbackBox').textContent = 'Aún no hay datos en la nube con ese código. Pulsa Guardar y Subir Ahora.';
+        }
+      } catch (e) {
+        if (showMsg) document.getElementById('syncFeedbackBox').textContent = 'No se pudo descargar: ' + e.message;
+      }
+    }
+
+    function exportJSONBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Respaldo_FinanzaHogar_${state.familyCode || 'HOGAR'}.json`;
+      a.click();
+      showToast('Copia de seguridad JSON descargada');
+    }
+
+    function importJSONBackup(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          state = Object.assign(JSON.parse(JSON.stringify(defaultState)), imported);
+          saveState();
+          renderAll();
+          closeSyncModal();
+          showToast('Copia de seguridad restaurada con éxito');
+        } catch (err) {
+          showToast('Archivo JSON inválido', 'warning');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function exportCSV() {
+      const ym = document.getElementById('currentMonthPicker').value;
+      const commitments = getCommitmentsForMonth(ym, 'ALL');
+      let csv = '\uFEFFMes,Tipo,Concepto,Vence Dia,Responsable,Monto S/,Estado\n';
+      commitments.forEach(c => {
+        csv += `${ym},"${c.badgeText}","${c.name}",Dia ${c.dueDay},${c.owner},${c.amount.toFixed(2)},${c.paid ? 'Pagado' : 'Por Pagar'}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `FinanzaHogar_${ym}.csv`;
+      a.click();
+      showToast('Reporte Excel (CSV) descargado');
+    }
+
+    // =====================================================================
+    // MÓDULO COMBINADO: PWA + TIMBRE DE AUDIO + NOTIFICACIÓN NATIVA
+    // =====================================================================
+    (function configurarPWAInstalable() {
+      const manifest = {
+        name: "FinanzaHogar PE - Control Familiar",
+        short_name: "FinanzaHogar",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#0b1120",
+        theme_color: "#10b981",
+        icons: [{
+          src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2310b981'/><text x='50%' y='58%' dominant-baseline='middle' text-anchor='middle' font-size='52'>🛡️</text></svg>",
+          sizes: "192x192",
+          type: "image/svg+xml"
+        }]
+      };
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+      document.head.appendChild(link);
+    })();
+
+    function reproducirTimbreAlerta() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.14);
+          osc.stop(ctx.currentTime + idx * 0.14 + 0.35);
+        });
+      } catch (e) {}
+    }
+
+    async function activarYProbarNotificacionesNativas() {
+      reproducirTimbreAlerta();
+      if (!("Notification" in window)) {
+        showToast("Timbre sonoro activo (Notificaciones nativas no soportadas en este visor)", "info");
+        return;
+      }
+      const permiso = await Notification.requestPermission();
+      if (permiso === "granted") {
+        localStorage.setItem("FH_NOTIF_ACTIVE", "1");
+        document.getElementById('nativeBellLabel').textContent = "Alertas Activas";
+        lanzarNotificacionNativaUrgentes(true);
+        showToast("Alertas nativas y sonido activados en este equipo");
+      } else {
+        showToast("Permite las notificaciones en la barra del navegador para recibir popups", "warning");
+      }
+    }
+
+    function lanzarNotificacionNativaUrgentes(forzar = false) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const ym = document.getElementById('currentMonthPicker')?.value || '2026-10';
+      const currentDay = Number(document.getElementById('currentDayInput')?.value) || 24;
+      const commitments = getCommitmentsForMonth(ym, 'ALL');
+      const urgentes = commitments.filter(item => !item.paid && (item.dueDay - currentDay) <= 7);
+
+      if (urgentes.length > 0) {
+        const total = urgentes.reduce((a, b) => a + b.amount, 0);
+        const nombres = urgentes.map(u => `${u.name} (Día ${u.dueDay})`).join(' · ');
+        reproducirTimbreAlerta();
+        new Notification(`🚨 FinanzaHogar: ${urgentes.length} pago(s) por vencer (${formatPEN(total)})`, {
+          body: nombres,
+          tag: 'finanzahogar-alerta-vencimiento'
+        });
+      } else if (forzar) {
+        new Notification("✅ FinanzaHogar PE: Alertas Nativas Activas", {
+          body: "Este equipo te avisará con sonido y notificación cuando tengas pagos próximos a vencer."
+        });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+      if (state.scriptUrl) pullFromCloud(false);
+      if (localStorage.getItem("FH_NOTIF_ACTIVE") === "1") {
+        document.getElementById('nativeBellLabel').textContent = "Alertas Activas";
+        setTimeout(() => lanzarNotificacionNativaUrgentes(false), 1200);
+      }
+    });
+  </script>
+</body>
+</html>
