@@ -8,7 +8,13 @@ const CHUNK_SIZE = 45000;
 const MAX_CHUNKS = 11; // Hasta ~495,000 caracteres distribuidos en B + E..N
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8 MB
 
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
+  "gemini-flash-lite-latest",
+  "gemini-flash-latest"
+];
 
 const CATEGORIAS_UNIFICADAS = [
   "Alimentación / Bodega",
@@ -84,9 +90,76 @@ function guardarCredencialesEnScript() {
   Logger.log("Credenciales plantilla guardadas en Script Properties.");
 }
 
+function descubrirModelosGemini_() {
+  if (!BOT_CONFIG.GEMINI_API_KEY) return [];
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get("gemini_discovered_models");
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (e) {}
+  }
+
+  try {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + BOT_CONFIG.GEMINI_API_KEY;
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) {
+      Logger.log("ListModels HTTP " + res.getResponseCode() + ": " + truncarTexto(res.getContentText(), 220));
+      return [];
+    }
+    const json = JSON.parse(res.getContentText() || "{}");
+    const models = Array.isArray(json.models) ? json.models : [];
+    const filtrados = models
+      .filter(function (m) {
+        const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        const rawName = String(m.name || "").replace(/^models\//i, "");
+        const lower = rawName.toLowerCase();
+        return methods.indexOf("generateContent") !== -1 &&
+          lower.indexOf("gemini") !== -1 &&
+          lower.indexOf("flash") !== -1 &&
+          !/(tts|image|embedding|live|robotics|computer-use)/.test(lower);
+      })
+      .map(function (m) { return String(m.name || "").replace(/^models\//i, ""); });
+
+    const lites = filtrados.filter(function (n) { return n.toLowerCase().indexOf("flash-lite") !== -1; }).sort().reverse();
+    const flashes = filtrados.filter(function (n) { return n.toLowerCase().indexOf("flash-lite") === -1; }).sort().reverse();
+    const ordenados = lites.concat(flashes);
+
+    cache.put("gemini_discovered_models", JSON.stringify(ordenados), 21600);
+    return ordenados;
+  } catch (e) {
+    Logger.log("Error descubriendo modelos Gemini: " + e.toString());
+    return [];
+  }
+}
+
+function obtenerModelosGemini_() {
+  const lista = [];
+  const seen = {};
+  const add = function (name) {
+    const clean = String(name || "").trim();
+    if (clean && !seen[clean]) {
+      seen[clean] = true;
+      lista.push(clean);
+    }
+  };
+
+  const working = CacheService.getScriptCache().get("gemini_working_model");
+  if (working) add(working);
+  GEMINI_MODELS.forEach(add);
+  descubrirModelosGemini_().forEach(add);
+  return lista;
+}
+
 function probarProveedoresMedia() {
   if (BOT_CONFIG.GEMINI_API_KEY) {
-    GEMINI_MODELS.forEach(function (modelName) {
+    const descubiertos = descubrirModelosGemini_();
+    Logger.log("Modelos Flash descubiertos en vivo (" + descubiertos.length + "): " + (descubiertos.join(", ") || "ninguno"));
+    const candidatos = obtenerModelosGemini_();
+    let modeloOk = "";
+    for (let i = 0; i < candidatos.length; i++) {
+      const modelName = candidatos[i];
       const url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + BOT_CONFIG.GEMINI_API_KEY;
       const res = UrlFetchApp.fetch(url, {
         method: "post",
@@ -94,11 +167,23 @@ function probarProveedoresMedia() {
         payload: JSON.stringify({ contents: [{ parts: [{ text: "Responde OK" }] }] }),
         muteHttpExceptions: true
       });
-      Logger.log("Gemini (" + modelName + "): HTTP " + res.getResponseCode());
-    });
+      const code = res.getResponseCode();
+      if (code === 200) {
+        Logger.log("Gemini (" + modelName + "): HTTP 200 OK");
+        CacheService.getScriptCache().put("gemini_working_model", modelName, 3600);
+        modeloOk = modelName;
+        break;
+      }
+      Logger.log("Gemini (" + modelName + "): HTTP " + code + " | " + truncarTexto(res.getContentText(), 160));
+    }
+    if (!modeloOk) {
+      Logger.log("⚠️ Ningún modelo Gemini respondió HTTP 200.");
+    }
   } else {
     Logger.log("Gemini: GEMINI_API_KEY no configurada.");
   }
+  const lastDiag = SCRIPT_PROPS.getProperty("LAST_MEDIA_DIAG");
+  if (lastDiag) Logger.log("Último diagnóstico media: " + lastDiag);
   Logger.log("Groq Whisper: " + (BOT_CONFIG.GROQ_API_KEY ? "Configurado" : "Opcional no configurado"));
   Logger.log("OCR.Space: " + (BOT_CONFIG.OCR_SPACE_API_KEY ? "Configurado" : "Opcional no configurado"));
 }
@@ -429,10 +514,12 @@ function procesarEventoWhatsApp(webhookData) {
     return;
   }
 
-  // CASO 3: IMAGEN (GEMINI FALLBACK -> OCR.SPACE OPCIONAL)
-  if (msg.type === "image" && msg.image && msg.image.id) {
-    const caption = (msg.image.caption || "").trim();
-    const datosImagen = procesarMediaResiliente(msg.image.id, "image", caption, miembro, fechaInfo.ym);
+  // CASO 3: IMAGEN O DOCUMENTO DE IMAGEN SIN COMPRIMIR (GEMINI FALLBACK -> OCR.SPACE OPCIONAL)
+  const docEsImagen = msg.type === "document" && msg.document && msg.document.id && /^image\//i.test(msg.document.mime_type || "");
+  if ((msg.type === "image" && msg.image && msg.image.id) || docEsImagen) {
+    const imgObj = docEsImagen ? msg.document : msg.image;
+    const caption = (imgObj.caption || "").trim();
+    const datosImagen = procesarMediaResiliente(imgObj.id, "image", caption, miembro, fechaInfo.ym);
     if (!datosImagen || !datosImagen.monto || Number(datosImagen.monto) <= 0) {
       enviarMensajeWhatsApp(remitente, "⚠️ No logré leer el monto de la imagen. Puedes registrarlo en 1 línea:\n`yape 25 comercio` o `bodega 18 efectivo`");
       return;
@@ -1476,6 +1563,8 @@ function descargarMediaMeta_(mediaId, mediaKind) {
   }
 
   let mimeType = infoJson.mime_type || blob.getContentType() || "";
+  mimeType = String(mimeType).split(";")[0].trim().toLowerCase();
+  if (mimeType === "image/jpg") mimeType = "image/jpeg";
   if (!mimeType || mimeType === "application/octet-stream") {
     mimeType = mediaKind === "audio" ? "audio/ogg" : "image/jpeg";
   }
@@ -1550,8 +1639,11 @@ function analizarMediaConGemini_(media, mediaKind, caption) {
     muteHttpExceptions: true
   };
 
-  for (let i = 0; i < GEMINI_MODELS.length; i++) {
-    const modelName = GEMINI_MODELS[i];
+  const modelos = obtenerModelosGemini_();
+  const intentosDiag = [];
+
+  for (let i = 0; i < modelos.length; i++) {
+    const modelName = modelos[i];
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + BOT_CONFIG.GEMINI_API_KEY;
     let res = UrlFetchApp.fetch(url, fetchOpts);
     let code = res.getResponseCode();
@@ -1562,20 +1654,30 @@ function analizarMediaConGemini_(media, mediaKind, caption) {
       code = res.getResponseCode();
     }
 
+    intentosDiag.push(modelName + ":" + code);
+
     if (code === 200) {
       try {
         const aiJson = JSON.parse(res.getContentText());
         const partes = (aiJson.candidates && aiJson.candidates[0] && aiJson.candidates[0].content && aiJson.candidates[0].content.parts) || [];
-        const textoParte = partes.map(function (p) { return p.text || ""; }).join("").trim();
+        const partesFinales = partes.filter(function (p) { return !p.thought && p.text; });
+        const partesUsar = partesFinales.length > 0 ? partesFinales : partes;
+        const textoParte = partesUsar.map(function (p) { return p.text || ""; }).join("").trim();
         const limpio = textoParte.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
-        return JSON.parse(limpio);
+        const jsonMatch = limpio.match(/\{[\s\S]*\}/);
+        const parsedJson = JSON.parse(jsonMatch ? jsonMatch[0] : limpio);
+        CacheService.getScriptCache().put("gemini_working_model", modelName, 3600);
+        SCRIPT_PROPS.setProperty("LAST_MEDIA_DIAG", new Date().toISOString() + " | " + mediaKind + " (" + media.mimeType + ") -> " + intentosDiag.join(", "));
+        return parsedJson;
       } catch (parseErr) {
         Logger.log("Error parseando JSON de " + modelName + ": " + parseErr.toString());
+        intentosDiag[intentosDiag.length - 1] = modelName + ":200-JSON_ERR";
       }
     } else {
-      Logger.log("Gemini (" + modelName + ") HTTP " + code + ": " + res.getContentText());
+      Logger.log("Gemini (" + modelName + ") HTTP " + code + ": " + truncarTexto(res.getContentText(), 240));
     }
   }
+  SCRIPT_PROPS.setProperty("LAST_MEDIA_DIAG", new Date().toISOString() + " | " + mediaKind + " (" + media.mimeType + ") FAILED -> " + intentosDiag.join(", "));
   return null;
 }
 

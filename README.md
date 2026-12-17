@@ -22,7 +22,7 @@ Sistema financiero familiar de costo cero (**GitHub Pages + Google Apps Script +
    - **PIN opcional (`SYNC_TOKEN`)** para proteger `doGet`/`doPost` y verificación de `phone_number_id` en el webhook de Meta.
    - **Sincronización diferencial en Google Calendar** (sin borrar y recrear todos los eventos ni enviar invitaciones repetidas).
 4. **Media resiliente (sin bloqueo por `503`):**
-   - Fallback automático entre modelos Gemini (`gemini-2.5-flash` → `gemini-2.5-flash-lite`) con validación previa de descarga y límite de 8 MB.
+   - Fallback automático entre modelos Gemini activos (`gemini-3.5-flash-lite` → `gemini-3.6-flash` → `gemini-3.8-flash` + autodescubrimiento en vivo) con limpieza de MIME para notas de voz de WhatsApp, validación previa de descarga y límite de 8 MB.
    - Respaldo opcional configurable vía *Script Properties*: **Groq Whisper** (`GROQ_API_KEY`) para notas de voz y **OCR.Space** (`OCR_SPACE_API_KEY`) para capturas Yape/Plin.
    - Manejo de la **ventana de 24 h de Meta** en alertas diarias (botones interactivos dentro de 24 h o plantilla aprobada fuera de ventana).
 5. **PWA real y seguridad Frontend:**
@@ -51,7 +51,7 @@ Sistema financiero familiar de costo cero (**GitHub Pages + Google Apps Script +
 | `META_TOKEN` | Sí | Token permanente de WhatsApp Cloud API. |
 | `META_PHONE_ID` | Sí | ID del número de WhatsApp Business en Meta. |
 | `USUARIOS_AUTORIZADOS_JSON` | Sí | JSON de teléfonos autorizados, ej. `{"51999888777":"Esposo","51999888666":"Esposa"}`. |
-| `GEMINI_API_KEY` | Recomendada | Clave de Google AI Studio (usa fallback `2.5-flash` → `2.5-flash-lite`). |
+| `GEMINI_API_KEY` | Recomendada | Clave de Google AI Studio (usa `3.5-flash-lite` → `3.6-flash` → `3.8-flash` + autodescubrimiento). |
 | `SYNC_TOKEN` | Opcional | PIN secreto que también ingresas en el modal de Sincronización de la web. |
 | `GROQ_API_KEY` | Opcional | Plan B para notas de voz con `whisper-large-v3-turbo`. |
 | `OCR_SPACE_API_KEY` | Opcional | Plan B OCR para capturas de Yape/Plin/boletas. |
