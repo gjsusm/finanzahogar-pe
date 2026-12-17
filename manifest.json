@@ -1,0 +1,26 @@
+{
+  "name": "FinanzaHogar PE v3.0",
+  "short_name": "FinanzaHogar",
+  "description": "Control financiero familiar en soles (S/) con Rollover, Bóveda de Ahorro, Préstamos TEA/TEM y Bot de WhatsApp.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#10b981",
+  "background_color": "#0b1120",
+  "lang": "es-PE",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
