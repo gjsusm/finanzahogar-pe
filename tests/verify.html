@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinanzaHogar PE v3.0 — Pruebas Unitarias</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 24px; }
+    h1 { margin-top: 0; color: #34d399; }
+    .summary { padding: 14px 18px; border-radius: 12px; font-weight: 700; margin-bottom: 18px; }
+    .summary.pass { background: rgba(16, 185, 129, 0.16); border: 1px solid #10b981; color: #6ee7b7; }
+    .summary.fail { background: rgba(244, 63, 94, 0.16); border: 1px solid #f43f5e; color: #fda4af; }
+    ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+    li { padding: 10px 14px; border-radius: 8px; background: #0f172a; border: 1px solid #1e293b; display: flex; justify-content: space-between; gap: 12px; }
+    .badge-ok { color: #34d399; font-weight: 700; }
+    .badge-err { color: #fda4af; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>FinanzaHogar PE v3.0 — Suite de Verificación</h1>
+  <div id="testSummary" class="summary">Ejecutando pruebas...</div>
+  <ul id="testResults"></ul>
+
+  <script src="../js/constants.js"></script>
+  <script src="../js/finance.js"></script>
+  <script src="../js/storage.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      const results = [];
+
+      function assert(condition, name, detail) {
+        results.push({ ok: Boolean(condition), name: name, detail: detail || "" });
+      }
+
+      function assertEqual(actual, expected, name) {
+        const ok = actual === expected;
+        assert(ok, name, ok ? "" : ("Esperado: " + JSON.stringify(expected) + " | Recibido: " + JSON.stringify(actual)));
+      }
+
+      // 1. Loan TEA Amortization closes at exact S/ 0.00 (BCP 18 cuotas)
+      const calcBcp = FH.calculateLoanQuota(12000, 24, 18, 15);
+      const bcpLoan = {
+        id: "loan-bcp-test",
+        name: "Préstamo Personal BCP",
+        mode: "tea",
+        principal: 12000,
+        tea: 24,
+        monthlyInsurance: 15,
+        monthlyPayment: calcBcp.monthlyPayment,
+        startMonth: "2026-06",
+        totalInstallments: 18,
+        dueDay: 15
+      };
+      const schedule = FH.buildAmortizationSchedule(bcpLoan, {});
+      assertEqual(schedule.length, 18, "Cronograma BCP genera exactamente 18 cuotas");
+      assertEqual(schedule[17].saldoVivo, 0, "Última cuota de amortización TEA cierra exactamente en S/ 0.00");
+      const capitalSum = FH.round2(schedule.reduce((a, r) => a + r.capital, 0));
+      assertEqual(capitalSum, 12000, "Suma de capital amortizado equivale exactamente al principal (S/ 12,000.00)");
+
+      // 2. Rollover before startMonth, on startMonth, and subsequent months
+      const stateRoll = FH.createCleanState("2026-10", 500);
+      stateRoll.incomes.push({ id: "i1", name: "Sueldo", amount: 3000, recurring: "monthly", month: "2026-10", owner: "Esposo" });
+      stateRoll.fixedRules.push({ id: "r1", name: "Internet", amount: 100, dueDay: 15, type: "exact", owner: "Esposo", activeMonths: [1,2,3,4,5,6,7,8,9,10,11,12] });
+      stateRoll.variableExpenses.push({ id: "v1", month: "2026-10", name: "Mercado", amount: 400, method: "Yape", category: "Alimentación / Bodega", owner: "Esposo" });
+
+      const mBefore = FH.calculateMonthMetrics(stateRoll, "2026-09", "Todos");
+      assertEqual(mBefore.isBeforeStart, true, "Mes anterior a startMonth marca isBeforeStart = true");
+      assertEqual(mBefore.rollover, 0, "Mes anterior a startMonth no arrastra saldo inicial");
+      assertEqual(mBefore.projectedNextRollover, 0, "Mes anterior a startMonth no proyecta rollover");
+
+      const mStart = FH.calculateMonthMetrics(stateRoll, "2026-10", "Todos");
+      assertEqual(mStart.rollover, 500, "Mes de inicio toma el saldo inicial configurado (500)");
+      assertEqual(mStart.libre, 3000, "Dinero libre en mes de inicio: 500 + 3000 - 100 - 400 = 3000");
+
+      const mNext = FH.calculateMonthMetrics(stateRoll, "2026-11", "Todos");
+      assertEqual(mNext.rollover, 3000, "Mes siguiente arrastra exactamente el libre del mes previo (3000)");
+      assertEqual(mNext.libre, 5900, "Dinero libre mes siguiente: 3000 + 3000 - 100 = 5900");
+
+      // 3. NaN-safety when actualAmount is undefined/null
+      const stateNan = FH.createCleanState("2026-10", 0);
+      stateNan.incomes.push({ id: "i-nan", name: "Sueldo", amount: 2000, recurring: "monthly", month: "2026-10", owner: "Esposo" });
+      stateNan.fixedRules.push({ id: "r-nan", name: "Agua", amount: 80, dueDay: 10, type: "exact", owner: "Esposo", activeMonths: [10] });
+      stateNan.monthlyExecution["2026-10__r-nan"] = { paid: true, actualAmount: undefined };
+      const mNan = FH.calculateMonthMetrics(stateNan, "2026-10", "Todos");
+      assert(!isNaN(mNan.libre), "Cálculo libre es seguro ante actualAmount undefined (no produce NaN)");
+      assertEqual(mNan.libre, 1920, "Usa monto base de la regla cuando actualAmount falta");
+
+      // 4. Singular/plural countdown formatting
+      assertEqual(FH.formatCountdown(-2), "¡Vencido hace 2 días!", "Countdown -2 días");
+      assertEqual(FH.formatCountdown(-1), "¡Vencido ayer!", "Countdown -1 día");
+      assertEqual(FH.formatCountdown(0), "¡Vence HOY!", "Countdown 0 días");
+      assertEqual(FH.formatCountdown(1), "¡Vence mañana!", "Countdown 1 día sin error gramatical");
+      assertEqual(FH.formatCountdown(3), "Vence en 3 días", "Countdown plural 3 días");
+
+      // 5. XSS escaping & apostrophe concepts
+      const xssInput = "<script>alert('xss')<\/script> Bodega D'Onofrio";
+      const escaped = FH.escapeHtml(xssInput);
+      assert(escaped.indexOf("<script>") === -1 && escaped.indexOf("&#39;") !== -1, "escapeHtml neutraliza tags y apóstrofes");
+
+      // 6. Concurrent Web <-> WhatsApp merge preserving both sides and soft-deletes
+      const localState = FH.createCleanState("2026-10", 100);
+      localState.variableExpenses.push({ id: "web-1", month: "2026-10", name: "Panadería", amount: 15, method: "Efectivo", category: "Alimentación / Bodega", owner: "Esposo", updatedAt: "2026-10-10T10:00:00.000Z" });
+      localState.variableExpenses.push({ id: "wa-del", month: "2026-10", name: "Duplicado", amount: 50, method: "Yape", category: "Otros / Personal", owner: "Esposo", deleted: true, deletedAt: "2026-10-10T12:00:00.000Z", updatedAt: "2026-10-10T12:00:00.000Z" });
+
+      const remoteState = FH.createCleanState("2026-10", 100);
+      remoteState.variableExpenses.push({ id: "wa-999", month: "2026-10", name: "Yape Grifo", amount: 60, method: "Yape", category: "Transporte / Gasolina", owner: "Esposa", updatedAt: "2026-10-10T11:00:00.000Z" });
+      remoteState.variableExpenses.push({ id: "wa-del", month: "2026-10", name: "Duplicado", amount: 50, method: "Yape", category: "Otros / Personal", owner: "Esposo", updatedAt: "2026-10-10T09:00:00.000Z" });
+
+      const merged = FH.mergeStates(localState, remoteState);
+      const hasWeb = merged.variableExpenses.some((v) => v.id === "web-1" && !v.deleted);
+      const hasWa = merged.variableExpenses.some((v) => v.id === "wa-999" && !v.deleted);
+      const keptTombstone = merged.variableExpenses.some((v) => v.id === "wa-del" && v.deleted === true);
+      assert(hasWeb && hasWa && keptTombstone, "Merge Web <-> WhatsApp conserva ambos registros y respeta tombstone de borrado más reciente");
+
+      // 7. Category budget alerts (ok / 80% warn / 100% over) and Cuota Diaria
+      const stateBud = FH.createCleanState("2026-10", 0);
+      stateBud.incomes.push({ id: "ib1", name: "Sueldo", amount: 3100, recurring: "monthly", month: "2026-10", owner: "Esposo" });
+      stateBud.variableExpenses.push({ id: "vb1", month: "2026-10", name: "Gasolina", amount: 280, method: "Yape", category: "Transporte / Gasolina", owner: "Esposo" }); // 280/350 = 80%
+      stateBud.variableExpenses.push({ id: "vb2", month: "2026-10", name: "Botica", amount: 320, method: "Yape", category: "Salud / Imprevistos", owner: "Esposo" }); // 320/300 = 107%
+      const mBud = FH.calculateMonthMetrics(stateBud, "2026-10", "Todos");
+      const transpStat = mBud.categoryStats.find((c) => c.category === "Transporte / Gasolina");
+      const saludStat = mBud.categoryStats.find((c) => c.category === "Salud / Imprevistos");
+      assertEqual(transpStat.status, "warn", "Tope al 80% marca estado warn");
+      assertEqual(saludStat.status, "over", "Tope >= 100% marca estado over");
+      assert(mBud.cuotaDiaria > 0 && mBud.cuotaDiaria === FH.round2(mBud.libre / mBud.diasRestantes), "Cuota diaria calculada exactamente como libre / diasRestantes");
+
+      // 8. Short month label formatting (fixes truncation in 6-month chart)
+      assertEqual(FH.formatMonthShort("2026-11"), "Nov 26", "Formato corto Noviembre 2026");
+      assertEqual(FH.formatMonthShort("2026-12"), "Dic 26", "Formato corto Diciembre 2026");
+      assertEqual(FH.formatMonthShort("2027-01"), "Ene 27", "Formato corto Enero 2027");
+
+      // 9. Vault balance tracks household vs member filter safely
+      const demo = FH.createDemoState();
+      const mDemoEsposo = FH.calculateMonthMetrics(demo, demo.settings.startMonth, "Esposo");
+      assertEqual(mDemoEsposo.bovedaTotal, 0, "Bóveda filtrada por Esposo muestra 0 cuando la reserva es Compartido");
+      assertEqual(mDemoEsposo.bovedaHouseholdTotal, 1200, "Bóveda familiar total sigue disponible como referencia (1200)");
+
+      // Render report
+      const passed = results.filter((r) => r.ok).length;
+      const failed = results.length - passed;
+      const summaryEl = document.getElementById("testSummary");
+      summaryEl.className = "summary " + (failed === 0 ? "pass" : "fail");
+      summaryEl.textContent = failed === 0
+        ? ("TODAS LAS PRUEBAS PASARON: " + passed + " / " + results.length + " (0 fallos)")
+        : ("FALLOS DETECTADOS: " + failed + " de " + results.length + " pruebas fallaron");
+
+      document.getElementById("testResults").innerHTML = results.map((r) =>
+        "<li><span>" + FH.escapeHtml(r.name) + (r.detail ? (" — <em>" + FH.escapeHtml(r.detail) + "</em>") : "") + "</span>" +
+        "<span class='" + (r.ok ? "badge-ok" : "badge-err") + "'>" + (r.ok ? "PASS" : "FAIL") + "</span></li>"
+      ).join("");
+    })();
+  </script>
+</body>
+</html>
