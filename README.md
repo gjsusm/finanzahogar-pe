@@ -64,7 +64,9 @@ Sistema financiero familiar de costo cero (**GitHub Pages + Google Apps Script +
 
 ## Comandos rápidos de WhatsApp
 
-- **Consultas:** `s` (saldo + cuota diaria), `p` (pendientes interactivos), `b` (bóveda), `c` (categorías y topes), `u` (últimos movimientos), `d` (links web/sheet), `pdf` (estado de cuenta PDF), `mes 2026-11`.
+- **Consultas:** `s` (saldo + cuota diaria + cuota hasta próximo pago si se aprendió), `p` (pendientes interactivos), `b` (bóveda), `c` (categorías y topes), `u` (últimos movimientos), `d` (links web/sheet), `pdf` (estado de cuenta PDF), `mes 2026-11`.
+- **Hábitos inteligentes (v3.1):** `habitos` (muestra tu ventana de pago aprendida, gasto Lun–Jue vs Vie–Dom, comercios memorizados y recurrentes ocultos con botón para hacerlos fijos), `coach` / `analisis` (3 consejos concretos con Gemini usando tus propios datos), `olvidar <comercio>` (borra una regla aprendida).
+  - Además, en segundo plano el bot guarda fecha exacta y día de semana, memoriza correcciones de `cat`/`metodo`, alerta posibles gastos duplicados (< 15 min), avisa picos en recibos variables (+20%), advierte ritmo acelerado por categoría y sugiere blindar ahorro en Bóveda cuando entra un ingreso >= S/ 300.
 - **Configuración:** `inicio 2026-12 500` (mes de inicio y saldo inicial), `cuota compartamos 3` (letra actual del préstamo).
-- **Registro rápido:** `gasolina 30`, `pollo 45 efectivo`, `sueldo 3200`, `ahorro 150`, `retiro boveda 50`, nota de voz o foto de Yape/Plin.
+- **Registro rápido:** `gasolina 30`, `pollo 45 efectivo`, `sueldo 3200`, `if sueldo 3200`, `ahorro 150`, `retiro boveda 50`, nota de voz o foto de Yape/Plin.
 - **Acciones:** `compartamos pagar`, `p 1`, `compartamos postergar 5`, `despagar luz`, `cat salud`, `metodo efectivo`, `z` (deshacer).

@@ -1,5 +1,5 @@
 // ============================================================================
-// FINANZAHOGAR PE v3.0 - BACKEND COMPLETO (WEB + EXCEL + CALENDAR + BOT WA)
+// FINANZAHOGAR PE v3.1 - BACKEND COMPLETO (WEB + EXCEL + CALENDAR + BOT WA + HABITOS)
 // ============================================================================
 const SHEET_NAME = "Sincronizacion_Nube";
 const READABLE_SHEET = "Resumen_Legible_Excel";
@@ -481,6 +481,22 @@ function procesarEventoWhatsApp(webhookData) {
       return;
     }
 
+    if (/^(habitos|mis\s+habitos|patrones|perfil)$/i.test(lower)) {
+      manejarComandoHabitos_(remitente, state, fechaInfo);
+      return;
+    }
+
+    if (/^(coach|analisis|consejo|diagnostico)$/i.test(lower)) {
+      manejarComandoCoach_(remitente, state, fechaInfo);
+      return;
+    }
+
+    if (/^olvidar\s+/i.test(lower)) {
+      const terminoOlv = texto.replace(/^olvidar\s+/i, "").trim();
+      manejarComandoOlvidar_(remitente, terminoOlv, state, sheet, code, miembro);
+      return;
+    }
+
     if (/^(u|ult|ultimos|historial|movimientos)$/i.test(lower)) {
       enviarMensajeWhatsApp(remitente, generarUltimosMovimientosWhatsApp(state));
       return;
@@ -510,7 +526,8 @@ function procesarEventoWhatsApp(webhookData) {
       return;
     }
 
-    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, "");
+    mov.metodoExplicito = /\b(yape|plin|efectivo|cash|tarjeta|debito|d[eé]bito|credito|cr[eé]dito|pos|transf|prestamo)\b/i.test(lower);
+    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, "", false);
     return;
   }
 
@@ -529,12 +546,13 @@ function procesarEventoWhatsApp(webhookData) {
       concepto: datosImagen.concepto || caption || "Pago con Captura",
       monto: Number(datosImagen.monto),
       metodo: datosImagen.metodo || "Yape",
+      metodoExplicito: true,
       categoria: normalizarCategoria_(datosImagen.categoria),
       miembro: miembro,
       mes: fechaInfo.ym
     };
     const tagImg = datosImagen.proveedor ? ("📸 Captura (" + datosImagen.proveedor + ")") : "📸 Captura OCR";
-    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, tagImg);
+    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, tagImg, false);
     return;
   }
 
@@ -550,6 +568,7 @@ function procesarEventoWhatsApp(webhookData) {
       concepto: datosAudio.concepto || "Nota de Voz",
       monto: Number(datosAudio.monto),
       metodo: datosAudio.metodo || "Yape",
+      metodoExplicito: Boolean(datosAudio.transcripcion && /\b(yape|plin|efectivo|cash|tarjeta|debito|credito|transf)\b/i.test(normalizarTexto(datosAudio.transcripcion))),
       categoria: normalizarCategoria_(datosAudio.categoria),
       miembro: miembro,
       mes: fechaInfo.ym
@@ -557,7 +576,7 @@ function procesarEventoWhatsApp(webhookData) {
     const etiqueta = datosAudio.transcripcion
       ? ("🎙️ Voz: _\"" + truncarTexto(datosAudio.transcripcion, 80) + "\"_")
       : "🎙️ Nota de Voz";
-    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, etiqueta);
+    registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, etiqueta, false);
   }
 }
 
@@ -700,6 +719,73 @@ function manejarInteraccionWhatsApp(remitente, miembro, interactive, state, shee
   const id = (interactive.type === "button_reply" && interactive.button_reply && interactive.button_reply.id) ||
     (interactive.type === "list_reply" && interactive.list_reply && interactive.list_reply.id) || "";
   if (!id) return;
+
+  if (id === "dup_no") {
+    limpiarSesionUsuario(remitente);
+    enviarMensajeWhatsApp(remitente, "✅ Descartado como duplicado. No se registró dos veces.");
+    return;
+  }
+
+  if (id === "dup_ok") {
+    const sesionDup = obtenerSesionUsuario(remitente);
+    limpiarSesionUsuario(remitente);
+    if (!sesionDup || sesionDup.flujo !== "confirmar_duplicado" || !sesionDup.mov) {
+      enviarMensajeWhatsApp(remitente, "ℹ️ Esta confirmación ya expiró.");
+      return;
+    }
+    registrarYConfirmarMovimiento(remitente, miembro, sesionDup.mov, state, sheet, code, fechaInfo, sesionDup.origenTag || "", true);
+    return;
+  }
+
+  if (id === "hab_no") {
+    enviarMensajeWhatsApp(remitente, "👌 Perfecto, tu dinero queda libre en caja.");
+    return;
+  }
+
+  if (id.indexOf("hab_bov|") === 0) {
+    const montoBov = Number(id.split("|")[1] || 0);
+    if (montoBov > 0) {
+      aplicarMovimientoBoveda(state, {
+        type: "deposit",
+        amount: montoBov,
+        note: "Ahorro sugerido (Día de pago)",
+        goal: "Ahorro Familiar",
+        owner: miembro,
+        month: fechaInfo.ym
+      });
+      guardarEstadoCompleto(sheet, code, state, miembro + " (WA-Habito)", false, false);
+      const dispB = calcularDisponibleMes(state, fechaInfo.ym);
+      enviarMensajeWhatsApp(remitente,
+        "🛡️ *Blindado en Bóveda (" + miembro + ")*\n" +
+        "• *Monto:* S/ " + montoBov.toFixed(2) + "\n" +
+        "• *Total en Bóveda:* S/ " + dispB.bovedaTotal.toFixed(2) + "\n" +
+        "• *Dinero Libre:* S/ " + dispB.libre.toFixed(2)
+      );
+    }
+    return;
+  }
+
+  if (id.indexOf("hab_fix_no|") === 0) {
+    const nombreDesc = normalizarClaveComercio_(id.slice("hab_fix_no|".length));
+    state.habits = normalizarHabits_(state.habits);
+    if (nombreDesc && state.habits.dismissedRecurring.indexOf(nombreDesc) === -1) {
+      state.habits.dismissedRecurring.push(nombreDesc);
+      guardarEstadoCompleto(sheet, code, state, miembro + " (WA-Habito)", false, false);
+    }
+    enviarMensajeWhatsApp(remitente, "👌 Entendido, no te volveré a sugerir ese gasto como fijo.");
+    return;
+  }
+
+  if (id.indexOf("hab_fix|") === 0) {
+    const pFix = id.split("|");
+    const nombreFix = capitalizar(pFix[1] || "Gasto recurrente");
+    const montoFix = Number(pFix[2] || 0);
+    const diaFix = Math.max(1, Math.min(31, Number(pFix[3] || 15)));
+    if (montoFix > 0) {
+      finalizarSesionGuiada(remitente, miembro, { flujo: "nuevo_fijo", datos: { name: nombreFix, amount: montoFix, dueDay: diaFix } }, state, sheet, code, fechaInfo);
+    }
+    return;
+  }
 
   if (id === "wiz_no") {
     limpiarSesionUsuario(remitente);
@@ -864,6 +950,7 @@ function manejarEditarCuotaPrestamo(remitente, miembro, texto, state, sheet, cod
 }
 
 function ejecutarPagoCompromiso(remitente, miembro, item, montoReal, state, sheet, code, fechaInfo) {
+  const avisoPico = verificarPicoRecibo_(state, item, montoReal);
   state.monthlyExecution = state.monthlyExecution || {};
   state.monthlyExecution[item.execKey] = {
     paid: true,
@@ -874,16 +961,25 @@ function ejecutarPagoCompromiso(remitente, miembro, item, montoReal, state, shee
     updatedAt: new Date().toISOString(),
     fromWhatsApp: true
   };
+  if (Number(montoReal) >= 150) {
+    registrarMuestraPago_(state, fechaInfo, Number(montoReal), "outflow_wave");
+  }
   guardarEstadoCompleto(sheet, code, state, miembro + " (WA-Pago)", true, false);
   const disp = calcularDisponibleMes(state, fechaInfo.ym);
+  const cicloInfo = calcularDiasAlProximoPago_(fechaInfo, (state.habits && state.habits.learnedPayday));
+  const lineaCiclo = (cicloInfo && disp.libre > 0)
+    ? ("\n🎯 *Hasta próx. pago (~día " + cicloInfo.typicalDay + "):* S/ " + (disp.libre / cicloInfo.dias).toFixed(2) + "/día _(" + cicloInfo.dias + "d)_")
+    : "";
   enviarMensajeWhatsApp(remitente,
     "✅ *Pago Registrado (" + miembro + ")*\n" +
     "• *Compromiso:* " + item.nombre + "\n" +
     "• *Monto Pagado:* S/ " + Number(montoReal).toFixed(2) + "\n" +
-    "• *Alarma Calendar:* Apagada automáticamente 🔕\n" +
+    "• *Alarma Calendar:* Apagada automáticamente 🔕" +
+    (avisoPico ? ("\n" + avisoPico) : "") + "\n" +
     "───────────────\n" +
     "🔒 *Aún Separado:* S/ " + disp.separado.toFixed(2) + "\n" +
-    "✅ *Dinero Libre:* S/ " + disp.libre.toFixed(2) + " _(S/ " + disp.cuotaDiaria.toFixed(2) + "/día)_\n" +
+    "✅ *Dinero Libre:* S/ " + disp.libre.toFixed(2) + " _(S/ " + disp.cuotaDiaria.toFixed(2) + "/día)_" +
+    lineaCiclo + "\n" +
     "_Si fue un error, responde_ `z`"
   );
   notificarEspejoPareja(remitente,
@@ -1171,10 +1267,15 @@ function manejarIngresoFijoUnaLinea(remitente, miembro, texto, state, sheet, cod
     amount: amount,
     recurring: "monthly",
     month: fechaInfo.ym,
+    date: fechaInfo.hoyStr,
+    dayOfWeek: fechaInfo.diaSemana,
     owner: miembro,
     fromWhatsApp: true,
     updatedAt: new Date().toISOString()
   });
+  if (amount >= 300) {
+    registrarMuestraPago_(state, fechaInfo, amount, "income");
+  }
   guardarEstadoCompleto(sheet, code, state, miembro + " (WA)", false, false);
   const disp = calcularDisponibleMes(state, fechaInfo.ym);
   enviarMensajeWhatsApp(remitente,
@@ -1184,6 +1285,9 @@ function manejarIngresoFijoUnaLinea(remitente, miembro, texto, state, sheet, cod
     "───────────────\n" +
     "✅ *Dinero Libre:* S/ " + disp.libre.toFixed(2) + " _(S/ " + disp.cuotaDiaria.toFixed(2) + "/día)_"
   );
+  if (amount >= 300 && disp.libre >= 200) {
+    enviarSugerenciaBoveda_(remitente, state, disp.libre);
+  }
 }
 
 function manejarGastoFijoUnaLinea(remitente, miembro, texto, state, sheet, code, fechaInfo) {
@@ -1230,14 +1334,53 @@ function manejarPrestamoUnaLinea(remitente, miembro, texto, state, sheet, code, 
 // ============================================================================
 // 8. REGISTRO DE MOVIMIENTOS, TOPES, EDICIÓN RÁPIDA Y CONSULTAS
 // ============================================================================
-function registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, origenTag) {
-  aplicarMovimientoAlEstado(state, mov);
+function registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, code, fechaInfo, origenTag, omitirDupCheck) {
+  let notaHabito = "";
+  if (mov.tipo === "expense") {
+    const resHab = aplicarReglasHabitos_(state, mov, Boolean(mov.metodoExplicito));
+    if (resHab) notaHabito = "\n🧠 _Clasificado por tu hábito (" + resHab + ")_";
+
+    if (!omitirDupCheck) {
+      const dup = detectarPosibleDuplicado_(state, mov);
+      if (dup) {
+        guardarSesionUsuario(remitente, { flujo: "confirmar_duplicado", mov: mov, origenTag: origenTag || "" });
+        enviarBotonesWhatsApp(remitente,
+          "⚠️ *Posible gasto duplicado*\n\n" +
+          "Hace menos de 15 min ya registraste:\n" +
+          "• *" + dup.name + "* — S/ " + Number(dup.amount).toFixed(2) + " (" + dup.method + ")\n\n" +
+          "¿Quieres registrar *" + mov.concepto + "* (S/ " + Number(mov.monto).toFixed(2) + ") igual?",
+          [
+            { id: "dup_ok", title: "✅ Registrar igual" },
+            { id: "dup_no", title: "❌ Es duplicado" }
+          ]
+        );
+        return;
+      }
+    }
+  }
+
+  aplicarMovimientoAlEstado(state, mov, fechaInfo);
+
+  if (mov.tipo === "income" && Number(mov.monto) >= 300) {
+    registrarMuestraPago_(state, fechaInfo, Number(mov.monto), "income");
+  } else if (mov.tipo === "expense") {
+    const rawMes = calcularMesCrudo_(state, fechaInfo.ym);
+    if ((rawMes.varios + rawMes.fijosPagados) >= 150) {
+      registrarMuestraPago_(state, fechaInfo, rawMes.varios + rawMes.fijosPagados, "outflow_wave");
+    }
+  }
+
   guardarEstadoCompleto(sheet, code, state, miembro + " (WA)", false, false);
   const disp = calcularDisponibleMes(state, fechaInfo.ym);
   const signo = mov.tipo === "income" ? "+" : "-";
   const emoji = mov.tipo === "income" ? "💰" : "💸";
   const alertaTope = mov.tipo === "expense" ? verificarTopeCategoria(state, fechaInfo.ym, mov.categoria) : "";
+  const alertaRitmo = mov.tipo === "expense" ? verificarRitmoCategoria_(state, fechaInfo.ym, mov.categoria, fechaInfo) : "";
   const encabezado = origenTag ? (origenTag + "\n") : "";
+  const cicloInfo = calcularDiasAlProximoPago_(fechaInfo, (state.habits && state.habits.learnedPayday));
+  const lineaCiclo = (cicloInfo && disp.libre > 0)
+    ? ("\n🎯 *Hasta próx. pago (~día " + cicloInfo.typicalDay + "):* S/ " + (disp.libre / cicloInfo.dias).toFixed(2) + "/día _(" + cicloInfo.dias + "d)_")
+    : "";
 
   enviarMensajeWhatsApp(remitente,
     encabezado +
@@ -1245,12 +1388,19 @@ function registrarYConfirmarMovimiento(remitente, miembro, mov, state, sheet, co
     "• *Concepto:* " + mov.concepto + "\n" +
     "• *Monto:* " + signo + "S/ " + mov.monto.toFixed(2) + "\n" +
     "• *Detalle:* " + mov.categoria + " (" + mov.metodo + ")" +
-    (alertaTope ? ("\n" + alertaTope) : "") + "\n" +
+    notaHabito +
+    (alertaTope ? ("\n" + alertaTope) : "") +
+    (alertaRitmo ? ("\n" + alertaRitmo) : "") + "\n" +
     "───────────────\n" +
     "✅ *Dinero Libre:* S/ " + disp.libre.toFixed(2) + "\n" +
-    "🚦 *Cuota sugerida hoy:* S/ " + disp.cuotaDiaria.toFixed(2) + "/día\n" +
+    "🚦 *Cuota sugerida hoy:* S/ " + disp.cuotaDiaria.toFixed(2) + "/día" +
+    lineaCiclo + "\n" +
     "_Edita con_ `cat ...` / `metodo ...` _o anula con_ `z`"
   );
+
+  if (mov.tipo === "income" && Number(mov.monto) >= 300 && disp.libre >= 200) {
+    enviarSugerenciaBoveda_(remitente, state, disp.libre);
+  }
 
   if (mov.tipo === "expense" && mov.monto >= Number(BOT_CONFIG.MONTO_ALERTA_PAREJA || 999999)) {
     notificarEspejoPareja(remitente,
@@ -1324,7 +1474,8 @@ function corregirUltimoGastoWA(state, campo, valorCrudo) {
     else if (/tarjeta|debito|credito|transf/.test(v)) metodo = "Transferencia / Débito";
     varList[bestIdx].method = metodo;
     varList[bestIdx].updatedAt = new Date().toISOString();
-    return { ok: true, msg: "✏️ *Método actualizado:* " + varList[bestIdx].name + " → *" + metodo + "*" };
+    aprenderDeCorreccion_(state, varList[bestIdx].name, null, metodo);
+    return { ok: true, msg: "✏️ *Método actualizado y aprendido:* " + varList[bestIdx].name + " → *" + metodo + "*" };
   }
 
   if (campo === "category") {
@@ -1337,7 +1488,8 @@ function corregirUltimoGastoWA(state, campo, valorCrudo) {
     else if (/otro|personal|ropa|gusto/.test(v)) cat = "Otros / Personal";
     varList[bestIdx].category = cat;
     varList[bestIdx].updatedAt = new Date().toISOString();
-    return { ok: true, msg: "✏️ *Categoría actualizada:* " + varList[bestIdx].name + " → *" + cat + "*" };
+    aprenderDeCorreccion_(state, varList[bestIdx].name, cat, null);
+    return { ok: true, msg: "✏️ *Categoría actualizada y aprendida:* " + varList[bestIdx].name + " → *" + cat + "*" };
   }
   return { ok: false, msg: "⚠️ Campo no soportado." };
 }
@@ -1757,7 +1909,8 @@ function parsearComprobantePeruOcr_(ocrText, caption, miembro, ymActual) {
   };
 }
 
-function aplicarMovimientoAlEstado(state, mov) {
+function aplicarMovimientoAlEstado(state, mov, fechaInfo) {
+  const f = fechaInfo || obtenerFechaLima();
   const id = "wa-" + Date.now();
   const nowIso = new Date().toISOString();
   if (mov.tipo === "income") {
@@ -1768,6 +1921,8 @@ function aplicarMovimientoAlEstado(state, mov) {
       amount: mov.monto,
       recurring: "once",
       month: mov.mes,
+      date: f.hoyStr,
+      dayOfWeek: f.diaSemana,
       owner: mov.miembro,
       fromWhatsApp: true,
       updatedAt: nowIso
@@ -1777,6 +1932,8 @@ function aplicarMovimientoAlEstado(state, mov) {
     state.variableExpenses.unshift({
       id: id,
       month: mov.mes,
+      date: f.hoyStr,
+      dayOfWeek: f.diaSemana,
       name: mov.concepto,
       amount: mov.monto,
       method: mov.metodo,
@@ -1789,11 +1946,14 @@ function aplicarMovimientoAlEstado(state, mov) {
 }
 
 function aplicarMovimientoBoveda(state, movBoveda) {
+  const f = obtenerFechaLima();
   const id = "wa-" + Date.now();
   state.vaultTransactions = state.vaultTransactions || [];
   state.vaultTransactions.unshift({
     id: id,
     month: movBoveda.month,
+    date: f.hoyStr,
+    dayOfWeek: f.diaSemana,
     type: movBoveda.type,
     amount: movBoveda.amount,
     note: movBoveda.note,
@@ -1987,7 +2147,7 @@ function calcularDisponibleMes(state, ym) {
 
 function generarMenuAyudaWhatsApp(miembro) {
   return [
-    "🤖 *FINANZAHOGAR PE v3.0* (" + miembro + ")",
+    "🤖 *FINANZAHOGAR PE v3.1* (" + miembro + ")",
     "",
     "⚡ *Atajos de 1 letra:*",
     "• `s` Saldo · `p` Pendientes · `b` Bóveda · `c` Categorías",
@@ -2004,6 +2164,11 @@ function generarMenuAyudaWhatsApp(miembro) {
     "• `nf` (nuevo fijo) · `np` (nuevo préstamo)",
     "• 1 línea: `fijo internet 95 d15` · `prest compartamos 642 x 6 d2 c3`",
     "",
+    "🧠 *Hábitos Inteligentes:*",
+    "• `habitos` Ver lo aprendido (ciclo de pago, comercios, recurrentes)",
+    "• `coach` Diagnóstico personalizado con Gemini",
+    "• `olvidar <comercio>` Borrar regla memorizada",
+    "",
     "⚙️ *Inicio y Búsqueda:*",
     "• `inicio 2026-12 500` · `mes 2026-11` · `buscar gasolina`",
     "• `cat salud` · `metodo efectivo`"
@@ -2012,17 +2177,25 @@ function generarMenuAyudaWhatsApp(miembro) {
 
 function generarResumenSaldoWhatsApp(state, ym) {
   const d = calcularDisponibleMes(state, ym);
-  return [
+  const fechaInfo = obtenerFechaLima();
+  const cicloInfo = (ym === fechaInfo.ym) ? calcularDiasAlProximoPago_(fechaInfo, (state.habits && state.habits.learnedPayday)) : null;
+  const lineas = [
     "📊 *RESUMEN FINANZAHOGAR (" + ym + ")*",
     "",
     "🔄 *Saldo Inicial / Rollover:* S/ " + d.rollover.toFixed(2),
     "🏦 *Dinero en Mano Hoy:* S/ " + d.enMano.toFixed(2),
     "🔒 *Separado (Por Pagar):* S/ " + d.separado.toFixed(2),
     "✅ *DINERO LIBRE REAL:* *S/ " + d.libre.toFixed(2) + "*",
-    "🚦 *Cuota sugerida:* S/ " + d.cuotaDiaria.toFixed(2) + "/día _(" + d.diasRestantes + "d rest.)_",
+    "🚦 *Cuota sugerida:* S/ " + d.cuotaDiaria.toFixed(2) + "/día _(" + d.diasRestantes + "d rest.)_"
+  ];
+  if (cicloInfo && d.libre > 0) {
+    lineas.push("🎯 *Hasta próx. pago (~día " + cicloInfo.typicalDay + "):* S/ " + (d.libre / cicloInfo.dias).toFixed(2) + "/día _(" + cicloInfo.dias + "d)_");
+  }
+  lineas.push(
     "🛡️ *Bóveda de Ahorro:* S/ " + d.bovedaTotal.toFixed(2),
     "💸 *Gastos Varios del Mes:* S/ " + d.varios.toFixed(2)
-  ].join("\n");
+  );
+  return lineas.join("\n");
 }
 
 function generarResumenBovedaWhatsApp(state, ym) {
@@ -2225,11 +2398,13 @@ function limpiarSesionUsuario(telefono) {
 
 function obtenerFechaLima() {
   const ahora = new Date();
+  const isoDow = Number(Utilities.formatDate(ahora, "America/Lima", "u"));
   return {
     ahora: ahora,
     anio: Number(Utilities.formatDate(ahora, "America/Lima", "yyyy")),
     mesNum: Number(Utilities.formatDate(ahora, "America/Lima", "M")),
     diaHoy: Number(Utilities.formatDate(ahora, "America/Lima", "d")),
+    diaSemana: isoDow % 7, // 0=Dom, 1=Lun .. 6=Sáb
     ym: Utilities.formatDate(ahora, "America/Lima", "yyyy-MM"),
     hoyStr: Utilities.formatDate(ahora, "America/Lima", "yyyy-MM-dd")
   };
@@ -2288,6 +2463,7 @@ function migrarEstado_(raw) {
   s.vaultTransactions = Array.isArray(s.vaultTransactions) ? s.vaultTransactions : [];
   s.monthlyExecution = (s.monthlyExecution && typeof s.monthlyExecution === "object") ? s.monthlyExecution : {};
   s.calendarEventMap = (s.calendarEventMap && typeof s.calendarEventMap === "object") ? s.calendarEventMap : {};
+  s.habits = normalizarHabits_(s.habits);
   return s;
 }
 
@@ -2349,8 +2525,461 @@ function fusionarEstados(serverRaw, clientRaw) {
     variableExpenses: fusionarColeccionPorId_(server.variableExpenses, client.variableExpenses),
     vaultTransactions: fusionarColeccionPorId_(server.vaultTransactions, client.vaultTransactions),
     monthlyExecution: mergedExec,
-    calendarEventMap: Object.assign({}, server.calendarEventMap, client.calendarEventMap)
+    calendarEventMap: Object.assign({}, server.calendarEventMap, client.calendarEventMap),
+    habits: fusionarHabits_(server.habits, client.habits)
   };
+}
+
+// ============================================================================
+// 11B. MOTOR DE APRENDIZAJE DE HÁBITOS (100% WHATSAPP)
+// ============================================================================
+function normalizarHabits_(raw) {
+  const h = (raw && typeof raw === "object") ? raw : {};
+  const lp = (h.learnedPayday && typeof h.learnedPayday === "object") ? h.learnedPayday : {};
+  return {
+    merchantRules: (h.merchantRules && typeof h.merchantRules === "object") ? h.merchantRules : {},
+    paydaySamples: Array.isArray(h.paydaySamples) ? h.paydaySamples : [],
+    learnedPayday: {
+      typicalDay: lp.typicalDay ? Number(lp.typicalDay) : null,
+      windowMin: lp.windowMin ? Number(lp.windowMin) : null,
+      windowMax: lp.windowMax ? Number(lp.windowMax) : null,
+      sampleCount: Number(lp.sampleCount || 0)
+    },
+    dismissedRecurring: Array.isArray(h.dismissedRecurring) ? h.dismissedRecurring : []
+  };
+}
+
+function fusionarHabits_(srvRaw, cliRaw) {
+  const s = normalizarHabits_(srvRaw);
+  const c = normalizarHabits_(cliRaw);
+  const merchantRules = Object.assign({}, s.merchantRules);
+  Object.keys(c.merchantRules).forEach(function (k) {
+    const existing = merchantRules[k];
+    const incoming = c.merchantRules[k];
+    if (!existing || parseTs_(incoming.updatedAt) >= parseTs_(existing.updatedAt)) {
+      merchantRules[k] = Object.assign({}, incoming);
+    }
+  });
+
+  const sampleMap = {};
+  s.paydaySamples.concat(c.paydaySamples).forEach(function (sp) {
+    if (!sp || !sp.ym || !sp.day) return;
+    const key = sp.ym + "|" + sp.day + "|" + (sp.source || "income");
+    sampleMap[key] = sp;
+  });
+  const paydaySamples = Object.keys(sampleMap).map(function (k) { return sampleMap[k]; }).slice(-36);
+
+  const dismissedSet = {};
+  s.dismissedRecurring.concat(c.dismissedRecurring).forEach(function (d) {
+    if (d) dismissedSet[String(d)] = true;
+  });
+
+  const merged = {
+    merchantRules: merchantRules,
+    paydaySamples: paydaySamples,
+    learnedPayday: { typicalDay: null, windowMin: null, windowMax: null, sampleCount: 0 },
+    dismissedRecurring: Object.keys(dismissedSet)
+  };
+  merged.learnedPayday = recalcularVentanaPago_(paydaySamples);
+  return merged;
+}
+
+function normalizarClaveComercio_(nombre) {
+  return normalizarTexto(nombre)
+    .replace(/\b(wa|pago|captura|nota de voz|soles|yape|plin|efectivo|transferencia)\b/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function aprenderDeCorreccion_(state, nombre, category, method) {
+  const key = normalizarClaveComercio_(nombre);
+  if (!key || key.length < 3) return;
+  state.habits = normalizarHabits_(state.habits);
+  const prev = state.habits.merchantRules[key] || { label: nombre };
+  if (category) prev.category = category;
+  if (method) prev.method = method;
+  prev.label = prev.label || nombre;
+  prev.hits = Number(prev.hits || 0) + 1;
+  prev.updatedAt = new Date().toISOString();
+  state.habits.merchantRules[key] = prev;
+}
+
+function aplicarReglasHabitos_(state, mov, metodoExplicito) {
+  state.habits = normalizarHabits_(state.habits);
+  const key = normalizarClaveComercio_(mov.concepto);
+  if (!key) return "";
+  const rules = state.habits.merchantRules;
+  let regla = rules[key];
+  if (!regla) {
+    const keys = Object.keys(rules);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].length >= 4 && key.indexOf(keys[i]) !== -1) {
+        regla = rules[keys[i]];
+        break;
+      }
+    }
+  }
+  if (!regla) return "";
+  const cambios = [];
+  if (regla.category) {
+    mov.categoria = regla.category;
+    cambios.push(regla.category);
+  }
+  if (regla.method && !metodoExplicito) {
+    mov.metodo = regla.method;
+    cambios.push(regla.method);
+  }
+  return cambios.join(" · ");
+}
+
+function detectarPosibleDuplicado_(state, mov) {
+  const ahoraMs = Date.now();
+  const ventanaMs = 15 * 60 * 1000;
+  const gastos = state.variableExpenses || [];
+  for (let i = 0; i < gastos.length; i++) {
+    const v = gastos[i];
+    if (v.deleted || String(v.id || "").indexOf("wa-") !== 0) continue;
+    const ts = extraerTimestampWa_(v.id);
+    if (!ts || (ahoraMs - ts) > ventanaMs) continue;
+    const mismoMonto = Math.abs(Number(v.amount || 0) - Number(mov.monto || 0)) < 0.01;
+    const mismoDueno = (v.owner || "") === (mov.miembro || "");
+    if (mismoMonto && mismoDueno) return v;
+  }
+  return null;
+}
+
+function recalcularVentanaPago_(samples) {
+  const incomeSamples = samples.filter(function (s) { return s.source === "income"; });
+  const base = incomeSamples.length > 0 ? incomeSamples : samples;
+  if (base.length === 0) {
+    return { typicalDay: null, windowMin: null, windowMax: null, sampleCount: 0 };
+  }
+  const dias = base.map(function (s) { return Number(s.day); }).filter(function (d) { return d >= 1 && d <= 31; }).sort(function (a, b) { return a - b; });
+  if (dias.length === 0) {
+    return { typicalDay: null, windowMin: null, windowMax: null, sampleCount: 0 };
+  }
+  const mid = Math.floor(dias.length / 2);
+  const typicalDay = dias.length % 2 === 1 ? dias[mid] : Math.round((dias[mid - 1] + dias[mid]) / 2);
+  return {
+    typicalDay: typicalDay,
+    windowMin: dias[0],
+    windowMax: dias[dias.length - 1],
+    sampleCount: base.length
+  };
+}
+
+function registrarMuestraPago_(state, fechaInfo, amount, source) {
+  state.habits = normalizarHabits_(state.habits);
+  const samples = state.habits.paydaySamples;
+  const yaTiene = samples.some(function (s) {
+    return s.ym === fechaInfo.ym && s.source === source;
+  });
+  if (yaTiene) return;
+  if (source === "outflow_wave" && samples.some(function (s) { return s.ym === fechaInfo.ym && s.source === "income"; })) {
+    return;
+  }
+  samples.push({
+    ym: fechaInfo.ym,
+    day: fechaInfo.diaHoy,
+    amount: Math.round(Number(amount || 0) * 100) / 100,
+    source: source
+  });
+  if (samples.length > 36) samples.splice(0, samples.length - 36);
+  state.habits.learnedPayday = recalcularVentanaPago_(samples);
+}
+
+function calcularDiasAlProximoPago_(fechaInfo, learnedPayday) {
+  if (!learnedPayday || !learnedPayday.typicalDay) return null;
+  const typ = Number(learnedPayday.typicalDay);
+  const lastDay = new Date(fechaInfo.anio, fechaInfo.mesNum, 0).getDate();
+  const targetThisMonth = Math.min(typ, lastDay);
+  let dias;
+  if (fechaInfo.diaHoy < targetThisMonth) {
+    dias = targetThisMonth - fechaInfo.diaHoy;
+  } else {
+    const nextYm = desplazarMes(fechaInfo.ym, 1).split("-").map(Number);
+    const nextLast = new Date(nextYm[0], nextYm[1], 0).getDate();
+    const targetNext = Math.min(typ, nextLast);
+    dias = (lastDay - fechaInfo.diaHoy) + targetNext;
+  }
+  return { typicalDay: typ, dias: Math.max(1, dias) };
+}
+
+function sugerirMontoBoveda_(state, libre) {
+  const pct = 0.25;
+  const raw = Math.floor((libre * pct) / 10) * 10;
+  return Math.max(50, Math.min(raw, Math.floor(libre * 0.5)));
+}
+
+function enviarSugerenciaBoveda_(remitente, state, libre) {
+  const sugerido = sugerirMontoBoveda_(state, libre);
+  enviarBotonesWhatsApp(remitente,
+    "🛡️ *Sugerencia de Ahorro (Día de pago)*\n" +
+    "Tienes *S/ " + libre.toFixed(2) + "* libres este mes.\n" +
+    "¿Blindamos *S/ " + sugerido.toFixed(2) + "* en tu Bóveda antes de gastar?",
+    [
+      { id: "hab_bov|" + sugerido, title: "🛡️ Blindar S/ " + sugerido },
+      { id: "hab_no", title: "Ahora no" }
+    ]
+  );
+}
+
+function verificarPicoRecibo_(state, item, montoReal) {
+  const ejec = state.monthlyExecution || {};
+  const sufijo = "__" + item.id;
+  const previos = [];
+  Object.keys(ejec).forEach(function (k) {
+    if (k !== item.execKey && k.slice(-sufijo.length) === sufijo && ejec[k] && ejec[k].paid && Number(ejec[k].actualAmount) > 0) {
+      previos.push(Number(ejec[k].actualAmount));
+    }
+  });
+  const base = previos.length > 0
+    ? (previos.reduce(function (a, b) { return a + b; }, 0) / previos.length)
+    : Number(item.monto || 0);
+  if (base <= 0) return "";
+  const diff = Number(montoReal) - base;
+  const pct = Math.round((diff / base) * 100);
+  if (pct >= 20 && diff >= 15) {
+    return "📈 *Aviso de consumo:* Pagaste *+" + pct + "%* más que tu promedio habitual (S/ " + base.toFixed(2) + ").";
+  }
+  return "";
+}
+
+function verificarRitmoCategoria_(state, ym, categoria, fechaInfo) {
+  const gastos = state.variableExpenses || [];
+  const actual = gastos
+    .filter(function (v) { return !v.deleted && v.month === ym && v.category === categoria; })
+    .reduce(function (a, b) { return a + Number(b.amount || 0); }, 0);
+  if (actual < 60) return "";
+
+  const porMes = {};
+  gastos.forEach(function (v) {
+    if (!v.deleted && v.month !== ym && v.category === categoria) {
+      porMes[v.month] = (porMes[v.month] || 0) + Number(v.amount || 0);
+    }
+  });
+  const meses = Object.keys(porMes);
+  if (meses.length === 0) return "";
+  const promMensual = meses.reduce(function (a, m) { return a + porMes[m]; }, 0) / meses.length;
+  const esperadoHoy = promMensual * (Math.max(1, fechaInfo.diaHoy) / 30);
+  if (esperadoHoy <= 0) return "";
+  const ratio = actual / esperadoHoy;
+  if (ratio >= 1.35) {
+    const pct = Math.round((ratio - 1) * 100);
+    return "⏩ *Ritmo acelerado en " + categoria + ":* +" + pct + "% sobre tu ritmo habitual (S/ " + actual.toFixed(2) + ").";
+  }
+  return "";
+}
+
+function detectarGastosRecurrentes_(state) {
+  state.habits = normalizarHabits_(state.habits);
+  const fijosNorm = (state.fixedRules || [])
+    .filter(function (r) { return !r.deleted; })
+    .map(function (r) { return normalizarClaveComercio_(r.name); });
+  const dismissed = state.habits.dismissedRecurring || [];
+
+  const grupos = {};
+  (state.variableExpenses || []).forEach(function (v) {
+    if (v.deleted || !v.date) return;
+    const key = normalizarClaveComercio_(v.name);
+    if (!key || key.length < 3) return;
+    if (dismissed.indexOf(key) !== -1) return;
+    if (fijosNorm.some(function (f) { return f && (f.indexOf(key) !== -1 || key.indexOf(f) !== -1); })) return;
+    if (!grupos[key]) grupos[key] = [];
+    grupos[key].push(v);
+  });
+
+  const candidatos = [];
+  Object.keys(grupos).forEach(function (key) {
+    const list = grupos[key].slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    if (list.length < 2) return;
+    const d1 = new Date(list[list.length - 2].date + "T12:00:00Z");
+    const d2 = new Date(list[list.length - 1].date + "T12:00:00Z");
+    const diffDias = Math.round((d2 - d1) / 86400000);
+    if (diffDias < 15 || diffDias > 38) return;
+    const m1 = Number(list[list.length - 2].amount || 0);
+    const m2 = Number(list[list.length - 1].amount || 0);
+    if (m1 <= 0 || m2 <= 0) return;
+    const prom = (m1 + m2) / 2;
+    if (Math.abs(m2 - m1) / prom > 0.25) return;
+    const diaEst = Number(String(list[list.length - 1].date).split("-")[2] || 15);
+    candidatos.push({
+      key: key,
+      name: capitalizar(list[list.length - 1].name),
+      amount: Math.round(prom * 100) / 100,
+      intervalDays: diffDias,
+      dueDay: Math.max(1, Math.min(31, diaEst))
+    });
+  });
+  return candidatos;
+}
+
+function calcularProporcionFinDeSemana_(state, ym) {
+  let semana = 0;
+  let finde = 0;
+  (state.variableExpenses || []).forEach(function (v) {
+    if (v.deleted || v.month !== ym) return;
+    let dow = (v.dayOfWeek !== undefined && v.dayOfWeek !== null) ? Number(v.dayOfWeek) : null;
+    if (dow === null && v.date) {
+      const dt = new Date(v.date + "T12:00:00Z");
+      if (!isNaN(dt.getTime())) dow = dt.getUTCDay();
+    }
+    if (dow === null) return;
+    const m = Number(v.amount || 0);
+    if (dow === 0 || dow === 5 || dow === 6) finde += m;
+    else semana += m;
+  });
+  const total = semana + finde;
+  return {
+    semana: semana,
+    finde: finde,
+    pctFinde: total > 0 ? Math.round((finde / total) * 100) : 0,
+    tieneDatos: total > 0
+  };
+}
+
+function manejarComandoHabitos_(remitente, state, fechaInfo) {
+  state.habits = normalizarHabits_(state.habits);
+  const lp = state.habits.learnedPayday;
+  const lineas = ["🧠 *LO QUE HE APRENDIDO DE TI*", ""];
+
+  if (lp.typicalDay) {
+    const ciclo = calcularDiasAlProximoPago_(fechaInfo, lp);
+    lineas.push("📅 *Ventana de pago/movimientos:* ~Día " + lp.typicalDay + " _(rango " + lp.windowMin + "–" + lp.windowMax + ", " + lp.sampleCount + " mes(es))_");
+    if (ciclo) lineas.push("⏳ *Próximo pago estimado:* en *" + ciclo.dias + " días*");
+  } else {
+    lineas.push("📅 *Ventana de pago:* Aún aprendiendo (registra un ingreso o tus pagos del mes).");
+  }
+
+  const finde = calcularProporcionFinDeSemana_(state, fechaInfo.ym);
+  if (finde.tieneDatos) {
+    lineas.push("📆 *Ritmo semanal:* Vie–Dom *" + finde.pctFinde + "%* (S/ " + finde.finde.toFixed(2) + ") vs Lun–Jue S/ " + finde.semana.toFixed(2));
+  }
+
+  const ruleKeys = Object.keys(state.habits.merchantRules);
+  if (ruleKeys.length > 0) {
+    lineas.push("", "🏷️ *Comercios memorizados (" + ruleKeys.length + "):*");
+    ruleKeys.slice(0, 6).forEach(function (k) {
+      const r = state.habits.merchantRules[k];
+      const det = [r.category, r.method].filter(Boolean).join(" · ");
+      lineas.push("• *" + (r.label || k) + "* → " + det);
+    });
+    lineas.push("_Usa `olvidar <comercio>` para borrar una regla._");
+  } else {
+    lineas.push("", "🏷️ *Comercios memorizados:* 0 _(corrige con `cat ...` o `metodo ...` y los recordaré solo)_");
+  }
+
+  const recurrentes = detectarGastosRecurrentes_(state);
+  if (recurrentes.length > 0) {
+    const rec = recurrentes[0];
+    lineas.push("", "🔁 *Gasto repetitivo detectado:* *" + rec.name + "* (~S/ " + rec.amount.toFixed(2) + " cada " + rec.intervalDays + "d)");
+    enviarBotonesWhatsApp(remitente, lineas.join("\n"), [
+      { id: "hab_fix|" + truncarTexto(rec.name, 24) + "|" + rec.amount + "|" + rec.dueDay, title: "📌 Hacer fijo" },
+      { id: "hab_fix_no|" + truncarTexto(rec.key, 30), title: "Ignorar" }
+    ]);
+    return;
+  }
+
+  enviarMensajeWhatsApp(remitente, lineas.join("\n"));
+}
+
+function manejarComandoOlvidar_(remitente, termino, state, sheet, code, miembro) {
+  const q = normalizarClaveComercio_(termino);
+  if (!q) {
+    enviarMensajeWhatsApp(remitente, "⚠️ Formato: `olvidar bodega`");
+    return;
+  }
+  state.habits = normalizarHabits_(state.habits);
+  const rules = state.habits.merchantRules;
+  let borrados = 0;
+  Object.keys(rules).forEach(function (k) {
+    if (k.indexOf(q) !== -1) {
+      delete rules[k];
+      borrados++;
+    }
+  });
+  if (borrados === 0) {
+    enviarMensajeWhatsApp(remitente, "ℹ️ No encontré una regla memorizada que coincida con *" + termino + "*.");
+    return;
+  }
+  guardarEstadoCompleto(sheet, code, state, miembro + " (WA-Olvidar)", false, false);
+  enviarMensajeWhatsApp(remitente, "🗑️ Eliminé *" + borrados + "* regla(s) aprendida(s) para *" + termino + "*.");
+}
+
+function llamarGeminiTexto_(prompt) {
+  if (!BOT_CONFIG.GEMINI_API_KEY) return null;
+  const modelos = obtenerModelosGemini_();
+  const payloadStr = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] });
+  const fetchOpts = { method: "post", contentType: "application/json", payload: payloadStr, muteHttpExceptions: true };
+
+  for (let i = 0; i < modelos.length; i++) {
+    const modelName = modelos[i];
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + BOT_CONFIG.GEMINI_API_KEY;
+    const res = UrlFetchApp.fetch(url, fetchOpts);
+    if (res.getResponseCode() === 200) {
+      try {
+        const aiJson = JSON.parse(res.getContentText());
+        const partes = (aiJson.candidates && aiJson.candidates[0] && aiJson.candidates[0].content && aiJson.candidates[0].content.parts) || [];
+        const finales = partes.filter(function (p) { return !p.thought && p.text; });
+        const usar = finales.length > 0 ? finales : partes;
+        const txt = usar.map(function (p) { return p.text || ""; }).join("").trim();
+        if (txt) {
+          CacheService.getScriptCache().put("gemini_working_model", modelName, 3600);
+          return txt;
+        }
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+
+function manejarComandoCoach_(remitente, state, fechaInfo) {
+  const disp = calcularDisponibleMes(state, fechaInfo.ym);
+  const lp = (state.habits && state.habits.learnedPayday) || {};
+  const finde = calcularProporcionFinDeSemana_(state, fechaInfo.ym);
+  const mapaCat = {};
+  (state.variableExpenses || []).forEach(function (v) {
+    if (!v.deleted && v.month === fechaInfo.ym) {
+      const c = normalizarCategoria_(v.category);
+      mapaCat[c] = (mapaCat[c] || 0) + Number(v.amount || 0);
+    }
+  });
+  const topCats = Object.keys(mapaCat)
+    .sort(function (a, b) { return mapaCat[b] - mapaCat[a]; })
+    .slice(0, 3)
+    .map(function (c) { return c + ": S/ " + mapaCat[c].toFixed(2); })
+    .join(", ") || "sin gastos varios aún";
+
+  const resumenDatos =
+    "Mes: " + fechaInfo.ym + ", día hoy: " + fechaInfo.diaHoy +
+    ". Dinero en mano: S/ " + disp.enMano.toFixed(2) +
+    ", Separado por pagar: S/ " + disp.separado.toFixed(2) +
+    ", Libre real: S/ " + disp.libre.toFixed(2) +
+    ", Bóveda: S/ " + disp.bovedaTotal.toFixed(2) +
+    ", Gastos varios: S/ " + disp.varios.toFixed(2) +
+    ", Cuota diaria: S/ " + disp.cuotaDiaria.toFixed(2) +
+    ", Día habitual de pago: " + (lp.typicalDay || "aún aprendiendo") +
+    ", % gasto Vie-Dom: " + (finde.tieneDatos ? (finde.pctFinde + "%") : "sin datos") +
+    ", Top categorías: " + topCats + ".";
+
+  const prompt =
+    "Eres un coach financiero familiar en Perú (moneda S/). Responde en español directo, breve y práctico en WhatsApp usando máximo 3 viñetas cortas con acciones concretas basadas SOLO en estos datos:\n" +
+    resumenDatos;
+
+  const respuestaIA = llamarGeminiTexto_(prompt);
+  if (respuestaIA) {
+    enviarMensajeWhatsApp(remitente, "🧠 *COACH FINANZAHOGAR (" + fechaInfo.ym + ")*\n\n" + truncarTexto(respuestaIA, 950));
+    return;
+  }
+
+  enviarMensajeWhatsApp(remitente,
+    "🧠 *ANÁLISIS RÁPIDO (" + fechaInfo.ym + ")*\n\n" +
+    "• *Libre real:* S/ " + disp.libre.toFixed(2) + " (S/ " + disp.cuotaDiaria.toFixed(2) + "/día)\n" +
+    "• *Top gasto:* " + topCats + "\n" +
+    (lp.typicalDay ? ("• *Ciclo habitual:* ~Día " + lp.typicalDay + "\n") : "") +
+    "_Envía `habitos` para ver tus patrones aprendidos._"
+  );
 }
 
 // ============================================================================

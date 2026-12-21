@@ -546,9 +546,12 @@
         const owner = document.getElementById("varOwner").value;
         if (!name || amount <= 0) return;
 
+        const limaDate = FH.getLimaDateInfo();
         appState.variableExpenses.unshift({
           id: FH.generateId("var"),
           month: uiState.ym,
+          date: limaDate.hoyStr,
+          dayOfWeek: limaDate.ahora.getDay(),
           name,
           amount,
           method,
@@ -565,12 +568,15 @@
         const owner = document.getElementById("incOwner").value;
         if (!name || amount <= 0) return;
 
+        const limaDate = FH.getLimaDateInfo();
         appState.incomes.push({
           id: FH.generateId("inc"),
           name,
           amount,
           recurring,
           month: uiState.ym,
+          date: limaDate.hoyStr,
+          dayOfWeek: limaDate.ahora.getDay(),
           owner,
           updatedAt: FH.nowIso()
         });
@@ -604,9 +610,12 @@
           return;
         }
 
+        const limaDate = FH.getLimaDateInfo();
         appState.vaultTransactions.unshift({
           id: FH.generateId("vault"),
           month: uiState.ym,
+          date: limaDate.hoyStr,
+          dayOfWeek: limaDate.ahora.getDay(),
           type: uiState.pendingVaultMode,
           amount,
           goal,

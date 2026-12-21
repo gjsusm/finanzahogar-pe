@@ -23,6 +23,61 @@
     return isNaN(t) ? 0 : t;
   }
 
+  function normalizeHabits(raw) {
+    const h = (raw && typeof raw === "object") ? raw : {};
+    const lp = (h.learnedPayday && typeof h.learnedPayday === "object") ? h.learnedPayday : {};
+    return {
+      merchantRules: (h.merchantRules && typeof h.merchantRules === "object") ? Object.assign({}, h.merchantRules) : {},
+      paydaySamples: Array.isArray(h.paydaySamples) ? h.paydaySamples.slice() : [],
+      learnedPayday: {
+        typicalDay: lp.typicalDay ? Number(lp.typicalDay) : null,
+        windowMin: lp.windowMin ? Number(lp.windowMin) : null,
+        windowMax: lp.windowMax ? Number(lp.windowMax) : null,
+        sampleCount: Number(lp.sampleCount || 0)
+      },
+      dismissedRecurring: Array.isArray(h.dismissedRecurring) ? h.dismissedRecurring.slice() : []
+    };
+  }
+
+  function computePaydayWindow(samples) {
+    const incomeSamples = samples.filter((s) => s.source === "income");
+    const base = incomeSamples.length > 0 ? incomeSamples : samples;
+    if (base.length === 0) return { typicalDay: null, windowMin: null, windowMax: null, sampleCount: 0 };
+    const days = base.map((s) => Number(s.day)).filter((d) => d >= 1 && d <= 31).sort((a, b) => a - b);
+    if (days.length === 0) return { typicalDay: null, windowMin: null, windowMax: null, sampleCount: 0 };
+    const mid = Math.floor(days.length / 2);
+    const typicalDay = days.length % 2 === 1 ? days[mid] : Math.round((days[mid - 1] + days[mid]) / 2);
+    return { typicalDay, windowMin: days[0], windowMax: days[days.length - 1], sampleCount: base.length };
+  }
+
+  function mergeHabits(localRaw, remoteRaw) {
+    const loc = normalizeHabits(localRaw);
+    const rem = normalizeHabits(remoteRaw);
+    const merchantRules = Object.assign({}, rem.merchantRules);
+    Object.keys(loc.merchantRules).forEach((k) => {
+      const existing = merchantRules[k];
+      const incoming = loc.merchantRules[k];
+      if (!existing || parseTs(incoming.updatedAt) >= parseTs(existing.updatedAt)) {
+        merchantRules[k] = Object.assign({}, incoming);
+      }
+    });
+
+    const sampleMap = new Map();
+    rem.paydaySamples.concat(loc.paydaySamples).forEach((sp) => {
+      if (!sp || !sp.ym || !sp.day) return;
+      sampleMap.set(sp.ym + "|" + sp.day + "|" + (sp.source || "income"), sp);
+    });
+    const paydaySamples = Array.from(sampleMap.values()).slice(-36);
+    const dismissedRecurring = Array.from(new Set(rem.dismissedRecurring.concat(loc.dismissedRecurring).filter(Boolean)));
+
+    return {
+      merchantRules,
+      paydaySamples,
+      learnedPayday: computePaydayWindow(paydaySamples),
+      dismissedRecurring
+    };
+  }
+
   /**
    * Migrates any v2.x or partial JSON backup into a valid v3.0 state.
    */
@@ -95,7 +150,8 @@
         : {},
       calendarEventMap: (raw.calendarEventMap && typeof raw.calendarEventMap === "object")
         ? Object.assign({}, raw.calendarEventMap)
-        : {}
+        : {},
+      habits: normalizeHabits(raw.habits)
     };
 
     return migrated;
@@ -175,7 +231,8 @@
       variableExpenses: mergeCollectionById(local.variableExpenses, remote.variableExpenses),
       vaultTransactions: mergeCollectionById(local.vaultTransactions, remote.vaultTransactions),
       monthlyExecution: mergedExecution,
-      calendarEventMap: Object.assign({}, local.calendarEventMap || {}, remote.calendarEventMap || {})
+      calendarEventMap: Object.assign({}, local.calendarEventMap || {}, remote.calendarEventMap || {}),
+      habits: mergeHabits(local.habits, remote.habits)
     };
   };
 

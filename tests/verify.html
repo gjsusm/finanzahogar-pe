@@ -136,6 +136,36 @@
       assertEqual(mDemoEsposo.bovedaTotal, 0, "Bóveda filtrada por Esposo muestra 0 cuando la reserva es Compartido");
       assertEqual(mDemoEsposo.bovedaHouseholdTotal, 1200, "Bóveda familiar total sigue disponible como referencia (1200)");
 
+      // 10. Habits migration & deterministic merge (v3.1)
+      const migHab = FH.migrateState({});
+      assert(migHab.habits && typeof migHab.habits.merchantRules === "object" && Array.isArray(migHab.habits.paydaySamples), "migrateState inicializa state.habits correctamente");
+
+      const locHab = FH.createCleanState("2026-12", 0);
+      locHab.habits = {
+        merchantRules: {
+          "bodega don pepe": { label: "Bodega Don Pepe", category: "Alimentación / Bodega", updatedAt: "2026-12-10T10:00:00.000Z" }
+        },
+        paydaySamples: [{ ym: "2026-11", day: 17, amount: 3000, source: "income" }],
+        learnedPayday: { typicalDay: 17, windowMin: 17, windowMax: 17, sampleCount: 1 },
+        dismissedRecurring: ["netflix"]
+      };
+      const remHab = FH.createCleanState("2026-12", 0);
+      remHab.habits = {
+        merchantRules: {
+          "bodega don pepe": { label: "Bodega Don Pepe", category: "Salidas / Comida fuera", updatedAt: "2026-12-12T10:00:00.000Z" },
+          "grifo repsol": { label: "Grifo Repsol", category: "Transporte / Gasolina", method: "Transferencia / Débito", updatedAt: "2026-12-12T08:00:00.000Z" }
+        },
+        paydaySamples: [{ ym: "2026-12", day: 18, amount: 3100, source: "income" }],
+        learnedPayday: { typicalDay: 18, windowMin: 18, windowMax: 18, sampleCount: 1 },
+        dismissedRecurring: ["spotify"]
+      };
+      const mergedHab = FH.mergeStates(locHab, remHab);
+      assertEqual(mergedHab.habits.merchantRules["bodega don pepe"].category, "Salidas / Comida fuera", "mergeStates conserva la regla de comercio más reciente");
+      assert(Boolean(mergedHab.habits.merchantRules["grifo repsol"]), "mergeStates preserva reglas nuevas aprendidas en WhatsApp");
+      assertEqual(mergedHab.habits.paydaySamples.length, 2, "mergeStates une paydaySamples sin duplicar");
+      assertEqual(mergedHab.habits.learnedPayday.typicalDay, 18, "mergeStates recalcula typicalDay mediano (17 y 18 -> 18)");
+      assertEqual(mergedHab.habits.dismissedRecurring.length, 2, "mergeStates une dismissedRecurring");
+
       // Render report
       const passed = results.filter((r) => r.ok).length;
       const failed = results.length - passed;
